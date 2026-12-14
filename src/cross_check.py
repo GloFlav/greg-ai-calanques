@@ -154,3 +154,55 @@ def booking_conflicts_as_items(conflicts: list[BookingConflict]) -> list[dict]:
             "detected_by": "code_cross_check",
         })
     return items
+
+
+def day_schedule(csv_path: str | Path, day: datetime) -> dict:
+    """Arrivees et departs du jour, lus dans le planning (aucune donnee inventee)."""
+    out = {"arrivees": [], "departs": []}
+    csv_path = Path(csv_path)
+    if not csv_path.exists():
+        return out
+    key = day.strftime("%d/%m/%Y")
+    with open(csv_path, "r", encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter=";"):
+            entry = {
+                "id": row.get("id", ""),
+                "logement": row.get("logement", ""),
+                "voyageur": row.get("voyageur", ""),
+                "nb": row.get("nb_personnes", ""),
+                "notes": row.get("notes", ""),
+            }
+            if row.get("arrivee") == key:
+                out["arrivees"].append({**entry, "heure": row.get("heure_arrivee", "")})
+            if row.get("depart") == key:
+                out["departs"].append({**entry, "heure": row.get("heure_depart", "")})
+    out["arrivees"].sort(key=lambda e: e["heure"])
+    out["departs"].sort(key=lambda e: e["heure"])
+    return out
+
+
+def merge_booking_conflicts(items: list[dict], conflicts: list[BookingConflict]) -> list[dict]:
+    """Ajoute les doubles reservations trouvees par le code.
+
+    Si le LLM a deja un item sur le meme logement, on le garde (il cite ses sources),
+    on le marque confirme par le controle du planning et on le classe urgent.
+    Sinon on insere l'item genere par le code.
+    """
+    for c in conflicts:
+        match = next(
+            (i for i in items
+             if i.get("detected_by") != "code_cross_check"
+             and c.logement.lower() in (i.get("title", "") + " " + i.get("logement", "")).lower()
+             and ("double" in i.get("title", "").lower() or "chevauch" in i.get("title", "").lower())),
+            None,
+        )
+        if match:
+            match["detected_by"] = "llm+code_cross_check"
+            match["category"] = "urgent"
+            match["urgency_score"] = max(int(match.get("urgency_score", 0)), 90)
+        else:
+            items.insert(0, booking_conflicts_as_items([c])[0])
+    return [i for i in items if not (
+        i.get("detected_by") == "code_cross_check"
+        and any(j.get("detected_by") == "llm+code_cross_check" and j.get("logement") == i.get("logement") for j in items)
+    )]

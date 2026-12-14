@@ -57,6 +57,17 @@ def main():
              "Si absent, aucun filtre. Les CSV et PDF de reference sont toujours conserves.",
     )
     parser.add_argument(
+        "--context-days",
+        type=int,
+        default=30,
+        help="Jours de contexte anterieur (messages et mails) gardes en plus de la fenetre prioritaire.",
+    )
+    parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Moment ou Sabrina lit la page, ISO (ex: 2026-12-10T08:00). Defaut : maintenant.",
+    )
+    parser.add_argument(
         "--window-hours",
         type=int,
         default=None,
@@ -124,13 +135,25 @@ def main():
     observations = normalize_all(files, verbose=False)
     logger.info(f"{len(observations)} observations produites.")
 
-    # Etape 3b : filtre fenetre temporelle appliquee aux timestamps extraits
+    # Etape 3b : fenetre prioritaire (48h) + contexte anterieur.
+    # Se concentrer sur 48h ne veut pas dire ignorer le reste : les messages et mails plus
+    # anciens restent visibles du LLM, marques "contexte", pour retrouver engagements,
+    # regles et echeances encore ouverts. Seuls les medias anciens sont ecartes (cout).
     if since_dt is not None:
         before = len(observations)
-        observations = filter_recent(observations, since=since_dt)
+        recent = filter_recent(observations, since=since_dt)
+        recent_ids = {o.obs_id for o in recent}
+        context_since = since_dt - timedelta(days=args.context_days)
+        context = [
+            o for o in filter_recent(observations, since=context_since)
+            if o.obs_id not in recent_ids and o.source_type in {"whatsapp", "email", "text"}
+        ]
+        for o in context:
+            o.meta["window"] = "contexte"
+        observations = context + recent
         logger.info(
-            f"Filtre timestamp >= {since_dt.isoformat()} : "
-            f"{len(observations)} / {before} observations conservees"
+            f"Fenetre >= {since_dt.isoformat()} : {len(recent)} observations prioritaires, "
+            f"{len(context)} de contexte ({args.context_days} j), sur {before}"
         )
 
     save_observations_json(observations, args.observations_out)
@@ -149,7 +172,7 @@ def main():
         from src.analysis_langchain import analyze_fallback
         logger.info("Analyse IA via Claude Sonnet 5.5 (Anthropic SDK direct)...")
         try:
-            analysis_result = analyze(observations, cost_tracker=cost_tracker)
+            analysis_result = analyze(observations, cost_tracker=cost_tracker, as_of=args.as_of)
         except Exception as e:
             logger.warning(f"Erreur Sonnet, tentative fallback LangChain Haiku : {e}")
             analysis_result = analyze_fallback(observations, cost_tracker=cost_tracker)
@@ -168,26 +191,29 @@ def main():
         if planning_csvs:
             conflicts = detect_double_bookings(planning_csvs[0].path)
             if conflicts:
-                extra_items = booking_conflicts_as_items(conflicts)
-                analysis_result.setdefault("items", [])
-                # On deduplique par couple (logement, reservations) pour eviter les doublons
-                # entre deux runs successifs mais on prime sur le LLM.
-                existing_hashes = {
-                    (i.get("title", "") + i.get("logement", "")).lower()
-                    for i in analysis_result["items"]
-                    if i.get("detected_by") == "code_cross_check"
-                }
-                for new in extra_items:
-                    key = (new.get("title", "") + new.get("logement", "")).lower()
-                    if key not in existing_hashes:
-                        analysis_result["items"].insert(0, new)
-                logger.info(f"Cross-check code : {len(conflicts)} double booking(s) detecte(s), inseres en tete")
+                from src.cross_check import merge_booking_conflicts
+                analysis_result["items"] = merge_booking_conflicts(
+                    analysis_result.get("items", []), conflicts
+                )
+                logger.info(f"Cross-check code : {len(conflicts)} double booking(s) confirme(s) par le controle du planning")
+                from dataclasses import asdict as _asdict
                 analysis_result["cross_check_report"] = {
                     "double_bookings": len(conflicts),
+                    "conflicts": [_asdict(c) for c in conflicts],
                 }
     except Exception as e:
         logger.warning(f"Cross-check code echoue : {e}")
 
+    analysis_result["as_of"] = args.as_of or datetime.now().isoformat(timespec="minutes")
+    try:
+        from src.cross_check import day_schedule
+        planning = [f for f in files if f.kind == "data" and "reservation" in f.path.name.lower()]
+        if planning:
+            analysis_result["day"] = day_schedule(
+                planning[0].path, datetime.fromisoformat(analysis_result["as_of"])
+            )
+    except Exception as e:
+        logger.warning(f"Planning du jour indisponible : {e}")
     Path(args.analysis_out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.analysis_out).write_text(
         json.dumps(analysis_result, ensure_ascii=False, indent=2), encoding="utf-8"

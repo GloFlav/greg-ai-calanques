@@ -116,13 +116,12 @@ zip Calanques & Co
 **Goal** : HTML lisible en 10 secondes, mobile responsive, palette brand Greg AI.
 
 **Composants**
-- Header avec logo gradient `#1E6FB8` → `#3B9BE8`
-- Bandeau sécurité (injection signals + sources flaggées)
-- Briefing 2-3 lignes
-- Cards forecast (arrivées / ménages / paiements / météo)
-- 4 sections (urgent / actions / suivi / info) triées par score
-- Chaque item : titre, badge urgence, logement, description, action à faire, assignee, sources dépliables
-- JS vanilla : marquer fait, rouvrir, générer relance (ouvre mailto)
+- Barre latérale (Dashboard, Tâches par personne, Équipe, Réglages)
+- En-tête daté du moment de lecture (`--as-of`), cinq compteurs cliquables qui filtrent la liste
+- Briefing en quelques puces, alertes cliquables (double réservation, message suspect)
+- Liste de tâches triée par urgence, une ligne par tâche ; au clic : actions à mener, échéance, puis « d'où ça vient » source par source (photo, vocal et PDF ouvrables)
+- Colonne de droite : planning du jour lu dans le CSV, échéances, sujets déjà résolus
+- Actions : marquer fait, préparer une relance (brouillon, jamais envoyé), changer l'état ou la priorité, signaler une erreur de l'IA
 
 ### 9. Observabilité (`src/tracing.py`)
 

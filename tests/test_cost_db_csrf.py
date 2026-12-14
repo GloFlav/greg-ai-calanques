@@ -82,3 +82,27 @@ def test_csrf_token_unique():
     t2 = new_token()
     assert t1 != t2
     assert len(t1) > 30
+
+
+def test_sous_taches_cochees_persistantes(tmp_path):
+    from src.db import enrich_items_with_status, set_step, split_steps
+    db = tmp_path / "t.db"
+    item = {"title": "Fuite", "category": "urgent",
+            "action_needed": "Thomas : appeler le syndic. Julie : prendre des photos."}
+    assert [s["owner"] for s in split_steps(item["action_needed"])] == ["Thomas", "Julie"]
+    enriched = enrich_items_with_status([dict(item)], db_path=db)[0]
+    assert enriched["steps_done"] == 0
+    set_step(enriched["item_hash"], 1, True, db_path=db)
+    again = enrich_items_with_status([dict(item)], db_path=db)[0]
+    assert [s["done"] for s in again["steps"]] == [False, True]
+
+
+def test_priorite_corrigee_garde_le_meme_identifiant(tmp_path):
+    from src.db import enrich_items_with_status, set_category_override
+    db = tmp_path / "t.db"
+    item = {"title": "Stock", "category": "action_jour", "action_needed": ""}
+    first = enrich_items_with_status([dict(item)], db_path=db)[0]
+    set_category_override(first["item_hash"], "info", db_path=db)
+    second = enrich_items_with_status([dict(item)], db_path=db)[0]
+    assert second["category"] == "info" and second["item_hash"] == first["item_hash"]
+    assert second["reclassified"] is True

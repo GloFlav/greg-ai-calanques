@@ -350,6 +350,23 @@ async def api_item_transition(
     return {"ok": True, "state": new_state}
 
 
+@app.post("/api/items/{item_hash_val}/steps/{step_index}", tags=["Dashboard"])
+async def api_item_step(
+    item_hash_val: str,
+    step_index: int,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Coche ou decoche une sous-tache."""
+    write_limiter.check(request)
+    if step_index < 0 or step_index > 50:
+        raise HTTPException(status_code=400, detail="Index invalide")
+    from src.db import set_step
+    set_step(item_hash_val, step_index, bool(payload.get("done")), actor=_current_user(request))
+    return {"ok": True, "step": step_index, "done": bool(payload.get("done"))}
+
+
 @app.post("/api/items/{item_hash_val}/recategorize", tags=["Dashboard"])
 async def api_item_recategorize(
     item_hash_val: str,
@@ -363,6 +380,8 @@ async def api_item_recategorize(
     new = (payload.get("to") or "").strip()
     if new not in {"urgent", "action_jour", "suivi", "info"}:
         raise HTTPException(status_code=400, detail="Categorie invalide")
+    from src.db import set_category_override
+    set_category_override(item_hash_val, new, actor=_current_user(request))
     log_action(
         action="recategorize",
         item_hash_val=item_hash_val,
@@ -394,46 +413,6 @@ async def api_item_flag_ai(
         actor=_current_user(request),
     )
     return {"ok": True, "logged": True}
-
-
-@app.post("/api/items/{item_hash_val}/assign", tags=["Dashboard"])
-async def api_item_assign(
-    item_hash_val: str,
-    payload: dict,
-    request: Request,
-    _=Depends(_require_session),
-):
-    """Reassigne un item a un autre equipier. Journalise dans action_log."""
-    write_limiter.check(request)
-    verify_csrf(request)
-    new_assignee = (payload.get("assignee") or "").strip()
-    if not new_assignee:
-        raise HTTPException(status_code=400, detail="assignee requis")
-    title = payload.get("title", "")
-    category = payload.get("category", "info")
-    from src.db import log_action
-    log_action(item_hash_val, "reassign", actor=_current_user(request), metadata={"to": new_assignee})
-    return {"ok": True, "item_hash": item_hash_val, "assignee": new_assignee}
-
-
-@app.post("/api/items/{item_hash_val}/snooze", tags=["Dashboard"])
-async def api_item_snooze(
-    item_hash_val: str,
-    payload: dict,
-    request: Request,
-    _=Depends(_require_session),
-):
-    """Reporte un item d'un certain nombre d'heures (snooze)."""
-    write_limiter.check(request)
-    verify_csrf(request)
-    hours = int(payload.get("hours", 24))
-    title = payload.get("title", "")
-    category = payload.get("category", "info")
-    from src.db import mark_snoozed
-    from datetime import datetime, timedelta
-    until = (datetime.now() + timedelta(hours=hours)).isoformat()
-    mark_snoozed(item_hash_val, title=title, category=category, until=until)
-    return {"ok": True, "item_hash": item_hash_val, "snoozed_until": until}
 
 
 # ============ WEBHOOK WHATSAPP (format Meta Cloud API) ============

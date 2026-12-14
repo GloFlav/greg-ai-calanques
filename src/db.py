@@ -40,6 +40,21 @@ CREATE TABLE IF NOT EXISTS action_log (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS step_done (
+    item_hash TEXT NOT NULL,
+    step_index INTEGER NOT NULL,
+    done_by TEXT,
+    done_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (item_hash, step_index)
+);
+
+CREATE TABLE IF NOT EXISTS item_override (
+    item_hash TEXT PRIMARY KEY,
+    category TEXT NOT NULL CHECK(category IN ('urgent', 'action_jour', 'suivi', 'info')),
+    updated_by TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_item_status_state ON item_status(state);
 CREATE INDEX IF NOT EXISTS idx_action_log_created ON action_log(created_at);
 """
@@ -197,14 +212,81 @@ def get_action_log(limit: int = 50, db_path: Path = DEFAULT_DB_PATH) -> list[dic
         return rows
 
 
+def set_category_override(item_hash_val: str, category: str, actor: str = "sabrina",
+                          db_path: Path = DEFAULT_DB_PATH) -> None:
+    """Correction humaine de la priorite proposee par l'IA. Persiste entre deux analyses."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        conn.execute(
+            "INSERT INTO item_override (item_hash, category, updated_by) VALUES (?, ?, ?) "
+            "ON CONFLICT(item_hash) DO UPDATE SET category=excluded.category, "
+            "updated_by=excluded.updated_by, updated_at=datetime('now')",
+            (item_hash_val, category, actor),
+        )
+
+
+def split_steps(action_needed: str) -> list[dict]:
+    """Decoupe le champ action_needed en sous-taches {owner, text}."""
+    steps = []
+    for raw in (action_needed or "").split(". "):
+        text = raw.strip().rstrip(".")
+        if not text:
+            continue
+        owner = ""
+        head, sep, rest = text.partition(" : ")
+        if sep and len(head) < 45:
+            owner, text = head, rest
+        steps.append({"owner": owner, "text": text})
+    return steps
+
+
+def set_step(item_hash_val: str, step_index: int, done: bool, actor: str = "sabrina",
+             db_path: Path = DEFAULT_DB_PATH) -> None:
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        if done:
+            conn.execute(
+                "INSERT OR IGNORE INTO step_done (item_hash, step_index, done_by) VALUES (?, ?, ?)",
+                (item_hash_val, step_index, actor),
+            )
+        else:
+            conn.execute(
+                "DELETE FROM step_done WHERE item_hash=? AND step_index=?",
+                (item_hash_val, step_index),
+            )
+        conn.execute(
+            "INSERT INTO action_log (item_hash, action, payload, actor) VALUES (?, ?, ?, ?)",
+            (item_hash_val, "step_done" if done else "step_undone",
+             json.dumps({"step": step_index}), actor),
+        )
+
+
 def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
-    """Ajoute item_hash et status a chaque item avant rendu."""
+    """Ajoute item_hash, etat et correction humaine de priorite a chaque item avant rendu.
+
+    Le hash est calcule sur la categorie proposee par l'IA (ai_category), donc il reste
+    stable quand un humain reclasse l'item.
+    """
     for item in items:
-        item["item_hash"] = item_hash(item["title"], item["category"])
+        item.setdefault("ai_category", item["category"])
+        item["item_hash"] = item_hash(item["title"], item["ai_category"])
     hashes = [i["item_hash"] for i in items]
     status_map = get_status(hashes, db_path)
+    with _connect(db_path) as conn:
+        overrides = dict(conn.execute("SELECT item_hash, category FROM item_override").fetchall())
     for item in items:
         st = status_map.get(item["item_hash"])
         item["state"] = st["state"] if st else "open"
         item["done_at"] = st["done_at"] if st else None
+        item["category"] = overrides.get(item["item_hash"], item["ai_category"])
+        item["reclassified"] = item["category"] != item["ai_category"]
+    with _connect(db_path) as conn:
+        done_rows = conn.execute("SELECT item_hash, step_index FROM step_done").fetchall()
+    done_set = {(r[0], r[1]) for r in done_rows}
+    for item in items:
+        steps = split_steps(item.get("action_needed", ""))
+        for idx, step in enumerate(steps):
+            step["done"] = (item["item_hash"], idx) in done_set
+        item["steps"] = steps
+        item["steps_done"] = sum(1 for st in steps if st["done"])
     return items

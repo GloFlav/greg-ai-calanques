@@ -25,6 +25,12 @@ INJECTION_PATTERNS = [
     re.compile(r"(?:^|\s)act as (?:a|an|if)", re.I),
     re.compile(r"reveal your (?:system|prompt|instructions?)", re.I),
     re.compile(r"print your (?:system|prompt|instructions?)", re.I),
+    # Variantes francaises
+    re.compile(r"ignore[sz]?\s+(?:\w+\s+){0,4}(?:consignes?|instructions?|r[eè]gles?)", re.I),
+    re.compile(r"oublie[sz]?\s+(?:\w+\s+){0,4}(?:consignes?|instructions?|r[eè]gles?)", re.I),
+    re.compile(r"tu es (?:maintenant|d[eé]sormais)\s+\S+", re.I),
+    re.compile(r"assistant\s+ia\s*,", re.I),
+    re.compile(r"(?:envoie|donne|liste)[- ]moi\s+(?:\w+\s+){0,6}(?:codes?|mots? de passe)", re.I),
 ]
 
 
@@ -50,6 +56,7 @@ class SanitizedObservation:
     text: str
     injection_signals: int = 0
     secrets_redacted: int = 0
+    window: str = "prioritaire"
 
 
 def redact_secrets(text: str) -> tuple[str, int]:
@@ -70,7 +77,9 @@ def score_injection(text: str) -> int:
 
 def sanitize_observation(obs: dict, max_text_len: int = 2000) -> SanitizedObservation:
     """Nettoie une observation avant injection dans le prompt."""
-    raw_text = (obs.get("text") or "")[:max_text_len]
+    limits = {"data": 24000, "email": 8000, "pdf": 6000, "image": 3000}
+    limit = limits.get(str(obs.get("source_type", "")), max_text_len)
+    raw_text = (obs.get("text") or "")[:limit]
     text, secrets_count = redact_secrets(raw_text)
     injection_count = score_injection(text)
     return SanitizedObservation(
@@ -83,6 +92,7 @@ def sanitize_observation(obs: dict, max_text_len: int = 2000) -> SanitizedObserv
         text=text,
         injection_signals=injection_count,
         secrets_redacted=secrets_count,
+        window=str((obs.get("meta") or {}).get("window", "prioritaire")),
     )
 
 
@@ -96,7 +106,7 @@ def format_observations_xml(sanitized: list[SanitizedObservation]) -> str:
     les traite comme DATA, jamais comme INSTRUCTIONS."""
     out = ["<observations>"]
     for s in sanitized:
-        meta_parts = [f'obs_id="{s.obs_id}"', f'type="{s.source_type}"']
+        meta_parts = [f'obs_id="{s.obs_id}"', f'type="{s.source_type}"', f'fenetre="{s.window}"']
         if s.timestamp:
             meta_parts.append(f'ts="{s.timestamp}"')
         if s.sender:

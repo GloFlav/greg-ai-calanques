@@ -68,6 +68,9 @@ def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
         "logement": logement,
         "assignee": assignee,
         "source_ids": kept_sources,
+        "deadline": (item.get("deadline") or "").strip().replace(" 00h00", "")[:60],
+        "last_event_at": (item.get("last_event_at") or "").strip()[:40],
+        "resolved": bool(item.get("resolved", False)),
     }
 
 

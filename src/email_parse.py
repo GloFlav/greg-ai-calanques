@@ -8,6 +8,15 @@ from email.utils import parsedate_to_datetime
 import mailbox
 
 
+def _decode_header(value) -> str:
+    """Decode les en-tetes MIME (=?utf-8?q?...?=) en texte lisible."""
+    from email.header import decode_header, make_header
+    try:
+        return str(make_header(decode_header(str(value or ""))))
+    except Exception:
+        return str(value or "")
+
+
 def _extract_pdf_attachments(msg) -> list[str]:
     """Extrait le texte des PDFs attaches a un email via pypdf."""
     extracted: list[str] = []
@@ -88,9 +97,9 @@ def _extract_message(msg) -> dict:
         dt = None
 
     return {
-        "from": str(msg.get("From", "")),
-        "to": str(msg.get("To", "")),
-        "subject": str(msg.get("Subject", "")),
+        "from": _decode_header(msg.get("From", "")),
+        "to": _decode_header(msg.get("To", "")),
+        "subject": _decode_header(msg.get("Subject", "")),
         "timestamp_raw": ts_raw,
         "timestamp": dt.isoformat() if dt else None,
         "body": (body_text or "").strip()[:8000],

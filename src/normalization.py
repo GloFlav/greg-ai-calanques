@@ -26,6 +26,23 @@ class Observation:
     meta: dict = field(default_factory=dict)
 
 
+_MEDIA_TS_FULL = re.compile(r"(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})")
+_MEDIA_TS_DAY = re.compile(r"[-_](\d{4})(\d{2})(\d{2})[-_]")
+
+
+def _media_ts(f: RawFile) -> str | None:
+    """Horodatage reel d'un media WhatsApp, lu dans son nom (pas la date de copie du fichier)."""
+    m = _MEDIA_TS_FULL.search(f.path.name)
+    if m:
+        y, mo, d, hh, mi, ss = map(int, m.groups())
+        return datetime(y, mo, d, hh, mi, ss).isoformat()
+    m = _MEDIA_TS_DAY.search(f.path.name)
+    if m:
+        y, mo, d = map(int, m.groups())
+        return datetime(y, mo, d).isoformat()
+    return None
+
+
 def _norm_ts(raw: str | None) -> str | None:
     if not raw:
         return None
@@ -55,7 +72,7 @@ def normalize_audio(f: RawFile, idx: int, context: str = "") -> Observation:
         obs_id=f"audio-{idx}",
         source_file=str(f.path.name),
         source_type="audio",
-        timestamp=f.modified_at.isoformat() if f.modified_at else None,
+        timestamp=_media_ts(f),
         sender=None,
         subject=None,
         text=f"[VOCAL TRANSCRIT] {text}",
@@ -69,7 +86,7 @@ def normalize_image(f: RawFile, idx: int, context: str = "") -> Observation:
         obs_id=f"img-{idx}",
         source_file=str(f.path.name),
         source_type="image",
-        timestamp=f.modified_at.isoformat() if f.modified_at else None,
+        timestamp=_media_ts(f),
         sender=None,
         subject=None,
         text=f"[IMAGE DECRITE] {descr}",
@@ -145,7 +162,7 @@ def normalize_data_file(f: RawFile, idx: int) -> Observation:
         import pandas as pd
         suffix = f.path.suffix.lower()
         if suffix == ".csv":
-            df = pd.read_csv(f.path, nrows=200)
+            df = pd.read_csv(f.path, sep=None, engine="python", nrows=400)
         elif suffix == ".tsv":
             df = pd.read_csv(f.path, sep="\t", nrows=200)
         elif suffix == ".xlsx":
@@ -164,10 +181,10 @@ def normalize_data_file(f: RawFile, idx: int) -> Observation:
         else:
             return normalize_text_file(f, idx)
 
+        # Table complete en CSV : le LLM doit pouvoir croiser chaque reservation.
         summary = (
             f"[DATA TABLE] colonnes={list(df.columns)} lignes={len(df)}\n"
-            f"Apercu (5 premieres lignes):\n{df.head(5).to_string()}\n"
-            f"Apercu (5 dernieres lignes):\n{df.tail(5).to_string()}"
+            f"{df.to_csv(index=False, sep=';')}"
         )
         return Observation(
             obs_id=f"data-{idx}",

@@ -35,6 +35,19 @@ CATEGORY_META = {
 }
 
 
+_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+_MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
+         "septembre", "octobre", "novembre", "décembre"]
+
+
+def _format_as_of(as_of: str | None) -> str:
+    try:
+        dt = datetime.fromisoformat(as_of) if as_of else datetime.now()
+    except ValueError:
+        dt = datetime.now()
+    return f"{_JOURS[dt.weekday()]} {dt.day} {_MOIS[dt.month - 1]} {dt.year} · {dt:%Hh%M}"
+
+
 def group_items(items: list[dict]) -> list[dict]:
     buckets: dict[str, list[dict]] = {k: [] for k in CATEGORY_META.keys()}
     for item in items:
@@ -77,9 +90,16 @@ def render_dashboard(
                 for sid in item.get("source_ids", [])
             ]
 
-    forecast = compute_forecast()
-    perspective = compute_perspective(items)
-    connectors = connector_summary()
+    # Donnees de demonstration (meteo, PMS, connecteurs) volontairement non affichees :
+    # la page ne montre que ce qui vient de l'export.
+    forecast = None
+    perspective = None
+    connectors = None
+    resolved_items = [i for i in items if i.get("resolved")]
+    deadlines = sorted(
+        [i for i in items if i.get("deadline") and not i.get("resolved")],
+        key=lambda i: -i.get("urgency_score", 0),
+    )
 
     security_report = analysis_result.get("security_report") or {}
     cross_check = analysis_result.get("cross_check_report") or {}
@@ -87,12 +107,15 @@ def render_dashboard(
         briefing=analysis_result.get("briefing", ""),
         sections=sections,
         total_items=len(items),
-        generated_at=datetime.now().strftime("%d/%m/%Y à %Hh%M"),
+        generated_at=_format_as_of(analysis_result.get("as_of")),
         forecast=forecast,
         perspective=perspective,
         connectors=connectors,
         security_report=security_report,
         cross_check=cross_check,
+        day=analysis_result.get("day") or {},
+        resolved_items=resolved_items,
+        deadlines=deadlines,
         favicon_ico=_data_uri("favicon.ico", "image/x-icon"),
         favicon_32=_data_uri("favicon-32x32.png", "image/png"),
         apple_icon=_data_uri("greg-icon.png", "image/png"),
