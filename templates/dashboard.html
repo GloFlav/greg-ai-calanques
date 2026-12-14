@@ -53,33 +53,97 @@
     font-weight: 800; font-size: 18px; letter-spacing: -0.02em;
     box-shadow: 0 2px 6px rgba(30, 111, 184, 0.25);
   }
+  .greg-logo-img { width: 28px; height: 28px; object-fit: contain; }
   body { background: #F6F8FB; }
   .greg-card { background: white; border: 1px solid #E3E7ED; box-shadow: 0 1px 2px rgba(26, 35, 50, 0.04); }
   .greg-card:hover { border-color: #C9D1DC; box-shadow: 0 2px 8px rgba(26, 35, 50, 0.06); }
+
+  /* Sidebar */
+  .app-shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+  .sidebar {
+    background: white; border-right: 1px solid #E3E7ED; padding: 20px 14px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 12px; border-radius: 8px; cursor: pointer;
+    font-size: 14px; font-weight: 500; color: #46505E;
+    transition: background 0.1s, color 0.1s;
+    text-decoration: none;
+  }
+  .nav-item:hover { background: #F6F8FB; color: #1A2332; }
+  .nav-item.active { background: #EAF3FB; color: #1E6FB8; font-weight: 600; }
+  .nav-item svg { flex-shrink: 0; }
+  .nav-label { font-size: 11px; font-weight: 700; color: #5B6573; text-transform: uppercase; letter-spacing: 0.04em; padding: 12px 12px 6px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  @media (max-width: 768px) {
+    .app-shell { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid #E3E7ED; padding: 10px 14px; }
+    .sidebar .brand-full { display: none; }
+  }
 </style>
 </head>
-<body class="bg-white min-h-screen antialiased text-ink-900">
+<body class="min-h-screen antialiased text-ink-900">
 
-<header class="bg-white border-b border-ink-100 sticky top-0 z-10 backdrop-blur bg-white/95">
-  <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-    <div class="flex items-center gap-2.5">
-      <span class="greg-logo">G</span>
-      <h1 class="text-base font-bold text-ink-900 tracking-tight">Greg AI</h1>
-    </div>
-    <nav class="hidden md:flex items-center gap-6 text-sm text-ink-600">
-      <span class="text-ink-900 font-medium">Dashboard</span>
-      <span class="hover:text-ink-900 cursor-pointer">Taches</span>
-      <span class="hover:text-ink-900 cursor-pointer">Equipe</span>
-      <span class="hover:text-ink-900 cursor-pointer">Reglages</span>
-    </nav>
-    <div class="flex items-center gap-3">
-      <form method="POST" action="/logout" class="hidden" id="logout-form"></form>
-      <button onclick="document.getElementById('logout-form').submit()" class="text-xs text-ink-400 hover:text-ink-900 font-medium px-3 py-1.5 rounded-md hover:bg-ink-50">Se deconnecter</button>
-    </div>
+<div class="app-shell">
+
+<aside class="sidebar">
+  <div class="brand-full flex items-center gap-2.5 px-3 py-2 mb-4">
+    {% if apple_icon %}
+    <img src="{{ apple_icon }}" alt="Greg AI" class="greg-logo-img" />
+    {% else %}
+    <span class="greg-logo">G</span>
+    {% endif %}
+    <h1 class="text-base font-bold text-ink-900 tracking-tight">Greg AI</h1>
   </div>
-</header>
 
-<main class="max-w-5xl mx-auto px-6 py-10">
+  <div class="nav-label">Pilotage</div>
+  <nav class="flex flex-col gap-0.5">
+    <a href="#dashboard" class="nav-item active" data-tab="dashboard" onclick="switchTab(event,'dashboard')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+      Dashboard
+    </a>
+    <a href="#taches" class="nav-item" data-tab="taches" onclick="switchTab(event,'taches')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
+      Taches
+    </a>
+    <a href="#equipe" class="nav-item" data-tab="equipe" onclick="switchTab(event,'equipe')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Equipe
+    </a>
+    <a href="#reglages" class="nav-item" data-tab="reglages" onclick="switchTab(event,'reglages')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+      Reglages
+    </a>
+  </nav>
+
+  <div class="nav-label mt-4">Outils</div>
+  <nav class="flex flex-col gap-0.5">
+    <a href="/analysis.json" target="_blank" class="nav-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      API analysis
+    </a>
+    <a href="/health" target="_blank" class="nav-item">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Health
+    </a>
+  </nav>
+
+  <div class="mt-auto pt-6">
+    <form method="POST" action="/logout" class="px-2">
+      <button type="submit" class="nav-item w-full text-left text-ink-400 hover:text-urgent-700">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+        Se deconnecter
+      </button>
+    </form>
+  </div>
+</aside>
+
+<main class="max-w-5xl mx-auto px-6 py-10 w-full">
+
+<div id="tab-dashboard" class="tab-pane active">
 
   <div class="mb-8">
     <div class="flex items-baseline gap-3 mb-1">
@@ -335,17 +399,112 @@
     </div>
   </section>
   {% endif %}
+</div> {# fin tab-dashboard #}
 
-  <footer class="mt-16 pt-6 border-t border-ink-100 flex items-center justify-between text-xs text-ink-400">
+<div id="tab-taches" class="tab-pane">
+  <div class="mb-8">
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Taches par equipier</h2>
+    <p class="text-ink-500 text-sm mt-1">Vue par assignee pour que chacun voie son perimetre.</p>
+  </div>
+
+  {% set all_items = [] %}
+  {% for section in sections %}{% for item in section.rows %}{% set _ = all_items.append(item) %}{% endfor %}{% endfor %}
+
+  {% set assignees = {} %}
+  {% for item in all_items %}
+    {% set key = (item.assignee or 'Non assigne')|string %}
+    {% if key not in assignees %}{% set _ = assignees.update({key: []}) %}{% endif %}
+    {% set _ = assignees[key].append(item) %}
+  {% endfor %}
+
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for assignee, its in assignees.items() %}
+    <div class="greg-card rounded-xl p-5">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold text-ink-900">{{ assignee }}</h3>
+        <span class="inline-flex items-center justify-center min-w-[1.5rem] h-5 px-2 rounded bg-ink-100 text-ink-700 text-xs font-bold">{{ its|length }}</span>
+      </div>
+      <ul class="space-y-2">
+        {% for it in its %}
+        <li class="text-sm text-ink-800 leading-snug flex items-start gap-2">
+          <span class="shrink-0 w-1 h-4 rounded mt-0.5 bg-{% if it.category=='urgent' %}urgent{% elif it.category=='action_jour' %}action{% elif it.category=='suivi' %}suivi{% else %}info{% endif %}-500"></span>
+          <span>{{ it.title }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+</div> {# fin tab-taches #}
+
+<div id="tab-equipe" class="tab-pane">
+  <div class="mb-8">
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Equipe</h2>
+    <p class="text-ink-500 text-sm mt-1">Membres de Calanques &amp; Co et leur perimetre.</p>
+  </div>
+  <div class="greg-card rounded-xl overflow-hidden">
+    <table class="w-full text-sm">
+      <thead class="bg-ink-50 border-b border-ink-200">
+        <tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider">
+          <th class="px-5 py-3">Nom</th>
+          <th class="px-5 py-3">Role</th>
+          <th class="px-5 py-3">Perimetre</th>
+          <th class="px-5 py-3">Statut</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-ink-100">
+        <tr><td class="px-5 py-3 font-medium">Thomas Ricci</td><td class="px-5 py-3">Direction</td><td class="px-5 py-3 text-ink-500">Validations &gt; 150 EUR HT</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Sabrina Benali</td><td class="px-5 py-3">Responsable</td><td class="px-5 py-3 text-ink-500">Operations globales</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Julie Martin</td><td class="px-5 py-3">Terrain</td><td class="px-5 py-3 text-ink-500">Suivi voyageurs, mails</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Lucas Ferrand</td><td class="px-5 py-3">Maintenance</td><td class="px-5 py-3 text-ink-500">Clim, plomberie</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Karim Haddad</td><td class="px-5 py-3">Maintenance</td><td class="px-5 py-3 text-ink-500">Serrurier, electricite</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-action-500"></span> Off vendredi 11/12</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Maria Santos</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Fatou Diallo</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+        <tr><td class="px-5 py-3 font-medium">Ines Morel</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div> {# fin tab-equipe #}
+
+<div id="tab-reglages" class="tab-pane">
+  <div class="mb-8">
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Reglages</h2>
+    <p class="text-ink-500 text-sm mt-1">Parametres du compte et des integrations.</p>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <div class="greg-card rounded-xl p-5">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Fenetre d'analyse</h3>
+      <p class="text-xs text-ink-500 mb-3">48 heures par defaut. Modifier via <code class="bg-ink-100 px-1 rounded">--window-hours</code>.</p>
+      <div class="text-2xl font-bold text-greg-600">48h</div>
+    </div>
+    <div class="greg-card rounded-xl p-5">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Modele LLM</h3>
+      <p class="text-xs text-ink-500 mb-3">Claude Sonnet 5.5 avec prompt caching et function calling.</p>
+      <div class="text-sm font-semibold text-ink-900">claude-sonnet-5-5</div>
+      <div class="text-xs text-ink-500 mt-1">Fallback : Haiku 5.5 via LangChain</div>
+    </div>
+    <div class="greg-card rounded-xl p-5">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Observabilite</h3>
+      <p class="text-xs text-ink-500">LangSmith actif si <code class="bg-ink-100 px-1 rounded">LANGSMITH_API_KEY</code> est defini.</p>
+    </div>
+    <div class="greg-card rounded-xl p-5">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Securite</h3>
+      <p class="text-xs text-ink-500">Detection prompt injection + redaction secrets + XML strict.</p>
+    </div>
+  </div>
+</div> {# fin tab-reglages #}
+
+<footer class="mt-16 pt-6 border-t border-ink-100 flex items-center justify-between text-xs text-ink-400">
     <div class="flex items-center gap-2">
-      <span class="greg-logo" style="width:20px;height:20px;font-size:11px;border-radius:5px;">G</span>
+      {% if apple_icon %}<img src="{{ apple_icon }}" alt="Greg AI" style="width:18px;height:18px;object-fit:contain;" />{% else %}<span class="greg-logo" style="width:20px;height:20px;font-size:11px;border-radius:5px;">G</span>{% endif %}
       <span class="font-semibold text-ink-700">Greg AI</span>
       <span>&middot;</span>
-      <span>Le manager IA de vos equipes</span>
+      <span>Le manager IA des equipes terrain</span>
     </div>
     <div>Claude Sonnet 5.5 &middot; Groq Whisper v3 &middot; MCP</div>
   </footer>
 </main>
+</div> {# fin app-shell #}
 
 <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
 
@@ -474,6 +633,21 @@ function openInMailClient() {
   showToast('Draft ouvert dans ton client mail. Revise avant envoi.', 'info');
   closeMailModal();
 }
+
+function switchTab(event, tabName) {
+  if (event) event.preventDefault();
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.nav-item[data-tab]').forEach(el => el.classList.remove('active'));
+  const pane = document.getElementById('tab-' + tabName);
+  if (pane) pane.classList.add('active');
+  document.querySelectorAll(`.nav-item[data-tab="${tabName}"]`).forEach(el => el.classList.add('active'));
+  if (history.replaceState) history.replaceState(null, '', '#' + tabName);
+}
+
+(function initTabFromHash() {
+  const h = (location.hash || '').replace('#', '');
+  if (h && document.getElementById('tab-' + h)) switchTab(null, h);
+})();
 </script>
 
 </body>
