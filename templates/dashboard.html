@@ -126,6 +126,12 @@
   .mine-more { display:none; }
   #my-actions.all .mine-more { display:flex; }
   .mine-done { opacity:.45; text-decoration:line-through; }
+  .ksteps { margin:8px 0 0 12px; padding-top:6px; border-top:1px solid #F0F2F5; }
+  .ksteps li { display:flex; gap:6px; align-items:flex-start; font-size:11px; line-height:1.35; color:#2F3842; padding:2px 0; }
+  .ksteps input { margin-top:2px; flex-shrink:0; }
+  .ksteps label { cursor:pointer; }
+  .ksteps b { color:#124A7A; font-weight:700; }
+  .kstep-done label { text-decoration:line-through; color:#5B6573; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -494,8 +500,17 @@
             {% if item.deadline %}<div class="text-[11px] font-semibold text-urgent-700 mt-0.5">Échéance {{ item.deadline }}</div>{% endif %}
           </div>
         </div>
+        {% if item.steps %}
+        <ul class="ksteps">
+          {% for step in item.steps %}
+          <li class="{% if step.done %}kstep-done{% endif %}">
+            <input type="checkbox" id="k-{{ item.item_hash }}-{{ loop.index0 }}" data-step="{{ item.item_hash }}-{{ loop.index0 }}" {% if step.done %}checked{% endif %} onchange="toggleStep(this, {{ loop.index0 }}, '{{ item.item_hash }}')" />
+            <label for="k-{{ item.item_hash }}-{{ loop.index0 }}">{% if step.owner %}<b>{{ step.owner }}</b> {% endif %}{{ step.text }}</label>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
         <div class="flex justify-end gap-1 mt-2">
-          {% if not loop.first or true %}{% set idx = loop.index0 %}{% endif %}
           {% if key != 'open' %}<button class="icon-btn kmove" onclick="setState(this, '{{ columns[(columns|map(attribute=0)|list).index(key) - 1][0] }}')" title="Colonne précédente" aria-label="Déplacer vers la colonne précédente">&larr;</button>{% endif %}
           {% if key != 'done' %}<button class="icon-btn kmove" onclick="setState(this, '{{ columns[(columns|map(attribute=0)|list).index(key) + 1][0] }}')" title="Colonne suivante" aria-label="Déplacer vers la colonne suivante">&rarr;</button>{% endif %}
         </div>
