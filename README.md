@@ -16,7 +16,7 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                            # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (60 tests).
+`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (61 tests).
 
 ## Ce que fait la page
 

@@ -13,6 +13,9 @@ _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _FAVICON_CACHE: dict[str, str] = {}
 
 
+from .validation import mask_access_codes
+
+
 def source_view(obs: dict, item: dict | None = None) -> dict:
     """Met une source en forme pour l'affichage : auteur, date lisible, texte utile, sans bruit technique."""
     import re
@@ -28,7 +31,7 @@ def source_view(obs: dict, item: dict | None = None) -> dict:
     m = re.match(r"^(.*?)\s*<([^>]+)>$", sender)
     if m:
         sender, email = m.group(1).strip() or m.group(2), m.group(2)
-    text = (obs.get("text") or "").replace("[IMAGE DECRITE] ", "").replace("[VOCAL TRANSCRIT] ", "").strip()
+    text = mask_access_codes(obs.get("text") or "").replace("[IMAGE DECRITE] ", "").replace("[VOCAL TRANSCRIT] ", "").strip()
     file_name = (obs.get("source_file") or "").split("/")[-1].split("#")[0]
     chat = ""
     if kind == "whatsapp":
@@ -170,6 +173,8 @@ def render_dashboard(
                 observations_index.get(sid, {"source_file": sid, "source_type": "unknown", "text": ""})
                 for sid in item.get("source_ids", [])
             ]
+            # Les codes d'acces cites dans les messages sont masques aussi dans les sources affichees.
+            item["source_details"] = [{**o, "text": mask_access_codes(o.get("text") or "")} for o in item["source_details"]]
             item["steps"] = item.get("steps") or []
             item["sources_view"] = [source_view(o, item) for o in item["source_details"]]
 

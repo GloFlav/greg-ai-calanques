@@ -117,3 +117,10 @@ def test_code_d_acces_masque():
     assert "1907B" not in mask_access_codes("Local : changer le code 1907B diffusé dans le groupe")
     assert mask_access_codes("Devis n° 2026-1187 de 180 € HT") == "Devis n° 2026-1187 de 180 € HT"
     assert mask_access_codes("Réservation R2734 le 13/12") == "Réservation R2734 le 13/12"
+
+
+def test_code_masque_apres_deux_points():
+    from src.validation import mask_access_codes
+    out = mask_access_codes("je viens de donner le code du local à Lucas : 1907B. Pense à le changer")
+    assert "1907B" not in out and "[code masqué]" in out
+    assert mask_access_codes("il manque le nouveau code wifi, arrivée à 16h30") == "il manque le nouveau code wifi, arrivée à 16h30"
