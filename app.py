@@ -43,6 +43,9 @@ logger = setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
 
 app = FastAPI(title="Greg AI", version="0.1.0")
 
+from fastapi.middleware.gzip import GZipMiddleware
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
 PROJECT_ROOT = Path(__file__).resolve().parent
 INPUT_DIR = Path(os.getenv("GREG_INPUT_DIR", PROJECT_ROOT / "test_data" / "sample"))
 OUTPUT_DIR = PROJECT_ROOT / "output"
@@ -179,19 +182,71 @@ async def dashboard(request: Request):
         if not verify_session(token):
             return RedirectResponse("/login")
 
+    return HTMLResponse(_page_html())
+
+
+_PAGE_CACHE: dict = {"key": None, "html": ""}
+
+
+def _state_key() -> tuple:
+    """Tout ce dont depend la page : analyse, base, gabarits, styles, script."""
+    paths = [OUTPUT_DIR / "analysis.json", OUTPUT_DIR / "greg.db", OUTPUT_DIR / "greg.db-wal",
+             PROJECT_ROOT / "templates" / "dashboard.html", PROJECT_ROOT / "templates" / "_sources.html",
+             STATIC_DIR / "app.css", STATIC_DIR / "app.js"]
+    return tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)
+
+
+def _view(return_context: bool = False):
     analysis = _load_cached_analysis()
     obs_index = _load_observations_index()
     items = enrich_items_with_status(analysis.get("items", []))
-    analysis_with_status = {**analysis, "items": items}
-
-    html_path = OUTPUT_DIR / "dashboard.html"
-    render_dashboard(
-        analysis_result=analysis_with_status,
+    return render_dashboard(
+        analysis_result={**analysis, "items": items},
         observations_index=obs_index,
-        output_path=html_path,
+        output_path=OUTPUT_DIR / "_served.html",
         template_dir=PROJECT_ROOT / "templates",
+        embed_sources=False,
+        return_context=return_context,
     )
-    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+
+def _page_html() -> str:
+    """Page mise en cache tant que ni l'analyse ni la base n'ont change."""
+    key = _state_key()
+    if _PAGE_CACHE["key"] != key:
+        _PAGE_CACHE["html"] = Path(_view()).read_text(encoding="utf-8")
+        _PAGE_CACHE["key"] = _state_key()
+    return _PAGE_CACHE["html"]
+
+
+@app.get("/api/dashboard", tags=["Dashboard"])
+async def api_dashboard(request: Request, _=Depends(_require_session)):
+    """Toutes les donnees de la page en JSON : c'est le contrat entre le back et un front separe."""
+    default_limiter.check(request)
+    ctx = _view(return_context=True)
+    for heavy in ("app_css", "app_js", "favicon_ico", "favicon_32", "apple_icon", "forecast", "perspective", "connectors"):
+        ctx.pop(heavy, None)
+    for section in ctx.get("sections", []):
+        for item in section["rows"]:
+            item.pop("client", None)
+    return JSONResponse(json.loads(json.dumps(ctx, default=str)))
+
+
+@app.get("/api/items/{item_hash_val}/sources", response_class=HTMLResponse, tags=["Dashboard"])
+async def api_item_sources(item_hash_val: str, request: Request, _=Depends(_require_session)):
+    """Sources d'une tache, chargees a l'ouverture du panneau (photos, mails, PDF, vocaux)."""
+    default_limiter.check(request)
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
+    analysis = _load_cached_analysis()
+    obs_index = _load_observations_index()
+    item = next((i for i in enrich_items_with_status(analysis.get("items", [])) if i["item_hash"] == item_hash_val), None)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Tache inconnue")
+    item["source_details"] = [
+        obs_index.get(sid, {"source_file": sid, "source_type": "inconnu", "text": ""}) for sid in item.get("source_ids", [])
+    ]
+    env = Environment(loader=FileSystemLoader(str(PROJECT_ROOT / "templates")), autoescape=select_autoescape(["html"]))
+    return HTMLResponse(env.get_template("_sources.html").render(item=item))
 
 
 # ============ ACTIONS ============

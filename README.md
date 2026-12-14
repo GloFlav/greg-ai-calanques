@@ -30,6 +30,12 @@ python app.py                            # http://localhost:8765
 - Les actions se mettent à jour en place, sans recharger la page.
 - Sabrina garde la main : rien n'est envoyé, une relance est un brouillon conservé.
 
+## Back et front
+
+- **Back** : FastAPI. `GET /api/dashboard` renvoie toutes les données de la page en JSON ; les actions passent par `POST /api/items/{id}/…` (état, sous-tâche, priorité, relance, signalement) ; `GET /api/items/{id}/sources` charge les sources d'une tâche à la demande.
+- **Front** : aujourd'hui une page rendue par le serveur (`templates/`), avec son script `static/app.js` et sa feuille de style compilée `static/app.css` (Tailwind, `tailwind.config.js`). Le dossier `web/` contient une ébauche React + Vite ; la porter sur `/api/dashboard` est l'étape suivante.
+- **Mesuré** : page de 52 Ko transférés (compressée), affichée en 0,13 s ; réponse du serveur en 10 ms quand rien n'a changé (cache), dépliage d'une tâche en 2 images, sources ouvertes en 50 ms.
+
 ## Choix
 
 | Choix | Raison |

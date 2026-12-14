@@ -1,0 +1,25 @@
+<div class="sources-payload">
+            <div class="text-[11px] font-bold text-ink-500 uppercase tracking-wider mb-1">D'où ça vient &middot; {{ item.source_details|length }} source{% if item.source_details|length > 1 %}s{% endif %}</div>
+            {% for src in item.source_details %}
+            {% set fname = (src.source_file or '').split('/')|last %}
+            {% set labels = {'whatsapp': 'WhatsApp', 'email': 'Mail', 'image': 'Photo', 'audio': 'Vocal', 'pdf': 'PDF', 'data': 'Planning', 'text': 'Note'} %}
+            <div class="src">
+              <span class="src-type">{{ labels.get(src.source_type, src.source_type) }}</span>
+              <div class="min-w-0 flex-1">
+                <div class="text-[11px] text-ink-500">
+                  {% if src.sender %}<span class="font-semibold text-ink-700">{{ src.sender }}</span> &middot; {% endif %}
+                  {% if src.timestamp %}{{ src.timestamp|replace('T', ' ')|truncate(16, True, '') }} &middot; {% endif %}
+                  {% if src.source_type in ['image', 'audio', 'pdf'] %}<a href="/media/{{ fname }}" target="_blank" class="text-greg-700 hover:underline">ouvrir le fichier</a>{% endif %}
+                </div>
+                {% if src.source_type == 'audio' %}
+                <audio controls preload="none" class="mt-1 h-8 w-full max-w-sm"><source src="/media/{{ fname }}" /></audio>
+                {% endif %}
+                {% if src.source_type == 'image' %}
+                <a href="/media/{{ fname }}" target="_blank"><img src="/media/{{ fname }}" alt="Photo jointe : {{ fname }}" loading="lazy" class="mt-1 h-16 rounded border border-ink-200" onerror="this.remove()" /></a>
+                {% endif %}
+                {% if src.subject %}<div class="text-xs font-medium text-ink-800">{{ src.subject }}</div>{% endif %}
+                {% if src.text %}<div class="src-text">{% if src.source_type == 'audio' %}{{ src.text|replace('[VOCAL TRANSCRIT] ', '') }}<span class="block text-[10px] text-ink-500 mt-0.5">Transcription automatique, à vérifier à l'écoute.</span>{% else %}{{ src.text|replace('[IMAGE DECRITE] ', '')|truncate(170) }}{% endif %}</div>{% endif %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>

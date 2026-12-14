@@ -13,6 +13,12 @@ _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _FAVICON_CACHE: dict[str, str] = {}
 
 
+def _app_css() -> str:
+    """Feuille de style compilee (static/app.css), integree a la page : aucun calcul de style dans le navigateur."""
+    path = _STATIC_DIR / "app.css"
+    return path.read_text(encoding="utf-8") if path.exists() else ""
+
+
 def _data_uri(filename: str, mime: str) -> str:
     """Encode un fichier static en data URI. Resultat cache en memoire."""
     if filename in _FAVICON_CACHE:
@@ -91,7 +97,11 @@ def render_dashboard(
     observations_index: dict,
     output_path: str | Path,
     template_dir: str | Path = "templates",
-) -> Path:
+    embed_sources: bool = True,
+    return_context: bool = False,
+):
+    """Rend la page. embed_sources=False : les sources sont chargees a la demande par l'API (page servie).
+    return_context=True : renvoie les donnees de la page sans produire de HTML (API JSON)."""
     env = Environment(
         loader=FileSystemLoader(str(template_dir)),
         autoescape=select_autoescape(["html", "xml"]),
@@ -133,6 +143,12 @@ def render_dashboard(
     for item in items:
         item["pending"] = [r for r in pending if r["task_hash"] and r["task_hash"] == item.get("item_hash")]
 
+    # Donnees minimales envoyees au navigateur pour chaque tache (les sources restent cote serveur).
+    for item in items:
+        item["client"] = {k: item.get(k) for k in (
+            "item_hash", "task_id", "title", "category", "urgency_score", "description",
+            "action_needed", "logement", "assignee", "source_ids", "deadline")}
+
     # Fenetre 48h : une tache est "recente" si au moins une de ses sources est dans la fenetre prioritaire.
     for item in items:
         srcs = [observations_index.get(sid) or {} for sid in item.get("source_ids", [])]
@@ -151,7 +167,8 @@ def render_dashboard(
 
     security_report = analysis_result.get("security_report") or {}
     cross_check = analysis_result.get("cross_check_report") or {}
-    html = template.render(
+    context = dict(
+        embed_sources=embed_sources,
         briefing=analysis_result.get("briefing", ""),
         headlines=analysis_result.get("headlines") or [],
         window=analysis_result.get("window") or {},
@@ -176,10 +193,15 @@ def render_dashboard(
         day=analysis_result.get("day") or {},
         resolved_items=resolved_items,
         deadlines=deadlines,
+        app_css=_app_css(),
+        app_js=(_STATIC_DIR / "app.js").read_text(encoding="utf-8") if (_STATIC_DIR / "app.js").exists() else "",
         favicon_ico=_data_uri("favicon.ico", "image/x-icon"),
         favicon_32=_data_uri("favicon-32x32.png", "image/png"),
         apple_icon=_data_uri("greg-icon.png", "image/png"),
     )
+    if return_context:
+        return context
+    html = template.render(**context)
 
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)

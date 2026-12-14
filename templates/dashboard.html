@@ -12,28 +12,11 @@
 {% if favicon_32 %}<link rel="icon" type="image/png" sizes="32x32" href="{{ favicon_32 }}">{% endif %}
 {% if favicon_ico %}<link rel="shortcut icon" href="{{ favicon_ico }}">{% endif %}
 {% if apple_icon %}<link rel="apple-touch-icon" href="{{ apple_icon }}">{% endif %}
-<script src="https://cdn.tailwindcss.com"></script>
+<style>{{ app_css|safe }}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<script>
-  tailwind.config = {
-    theme: {
-      extend: {
-        colors: {
-          greg: { DEFAULT: '#1E6FB8', 50: '#EAF3FB', 100: '#E7F1FB', 200: '#D4E6F7', 300: '#A8CCEF', 400: '#5AA8FF', 500: '#3B9BE8', 600: '#1E6FB8', 700: '#185C99', 800: '#124A7A', 900: '#0E3A60' },
-          ink:  { DEFAULT: '#1A2332', 50: '#F6F8FB', 100: '#F0F2F5', 200: '#E3E7ED', 300: '#C9D1DC', 400: '#5B6573', 500: '#46505E', 600: '#2F3842', 700: '#1F2733', 800: '#1A2332', 900: '#111822' },
-          urgent: { DEFAULT: '#D1352F', 50: '#FEF2F2', 100: '#FDE2E0', 500: '#D1352F', 700: '#A42924', 900: '#7F1D1D' },
-          action: { DEFAULT: '#B45D09', 50: '#FDF6EC', 100: '#FAEAD1', 500: '#B45D09', 700: '#8F4807', 900: '#6B3505' },
-          suivi:  { DEFAULT: '#0F7B6C', 50: '#E3F4EA', 100: '#CEEAD9', 500: '#0F7B6C', 700: '#0C6256', 900: '#084A41' },
-          info:   { DEFAULT: '#5B6573', 50: '#F6F8FB', 100: '#F0F2F5', 500: '#5B6573', 700: '#46505E', 900: '#1A2332' },
-          cyan:   { DEFAULT: '#53BDEB', 50: '#EAF8FD', 500: '#53BDEB', 700: '#2F99C8' },
-        },
-        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
-      },
-    },
-  };
-</script>
+
 <style>
   body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -0.011em; }
   .tile { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px; background:white; border:1px solid #E3E7ED; border-radius:10px; text-align:left; transition:border-color .12s; }
@@ -49,7 +32,9 @@
   .icon-btn:hover { background:#F6F8FB; color:#1E6FB8; }
   .icon-btn[data-dir="asc"] svg { transform: scaleY(-1); }
   details.more > summary { list-style:none; cursor:pointer; }
-  .more-menu { position:absolute; z-index:5; left:0; top:calc(100% + 4px); min-width:230px; background:white; border:1px solid #E3E7ED; border-radius:8px; box-shadow:0 6px 20px rgba(26,35,50,.12); padding:4px; }
+  .rows > article:first-child .row-head { border-radius:8px 8px 0 0; }
+  .rows > article:last-child:not(.open) .row-head { border-radius:0 0 8px 8px; }
+  .more-menu { position:absolute; z-index:30; left:0; top:calc(100% + 4px); min-width:230px; background:white; border:1px solid #E3E7ED; border-radius:8px; box-shadow:0 6px 20px rgba(26,35,50,.12); padding:4px; }
   .more-menu button { display:block; width:100%; text-align:left; font-size:12px; padding:6px 10px; border-radius:6px; }
   .more-menu button:hover { background:#F6F8FB; }
   .steps { list-style:none; margin:0; padding-left:0; font-size:13px; color:#1F2733; }
@@ -310,7 +295,7 @@
     <button class="group-head" onclick="this.parentNode.classList.toggle('folded')" aria-label="Replier ou déplier le groupe">
       <span class="chev">&rsaquo;</span>{{ section.label }} &middot; {{ section.rows|length }}
     </button>
-    <div class="rows bg-white border border-ink-200 rounded-lg divide-y divide-ink-100 overflow-hidden">
+    <div class="rows bg-white border border-ink-200 rounded-lg divide-y divide-ink-100">
       {% for item in section.rows %}
       {% set current_state = item.state|default('open') %}
       <article
@@ -325,7 +310,7 @@
           <span class="w-1 h-9 rounded bg-{{ section.color }}-500 shrink-0"></span>
           <div class="flex-1 min-w-0">
             <div class="item-title text-sm font-semibold text-ink-900 truncate">{{ item.title }}</div>
-            <div class="text-xs text-ink-500 truncate">{% for person in item.assignee.split('/') if person.strip() %}<button type="button" class="person" onclick="event.stopPropagation(); filterPerson('{{ person.strip()|e }}')" title="Voir les tâches de {{ person.strip() }}">{{ person.strip() }}</button>{% if not loop.last %}, {% endif %}{% endfor %}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
+            <div class="text-xs text-ink-500 truncate">{{ item.assignee.split('/')|map('trim')|join(', ') }}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
           </div>
           {% if item.pending %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="Demande restée sans réponse dans le groupe">{% if item.pending[0].to.startswith('Sabrina') %}{{ item.pending[0].by.split(' ')[0] }} attend votre réponse{% else %}À relancer : {{ item.pending[0].to.split(' ')[0] }}{% endif %}</span>{% endif %}
           {% if not item.in_window %}<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded bg-ink-100 text-ink-600" title="Aucune source dans les dernières 48 h : sujet plus ancien, remonté parce qu'il reste ouvert">Antérieur aux 48 h</span>{% endif %}
@@ -380,32 +365,8 @@
               </details>
             {% endif %}
           </div>
-          <div class="sources-payload hidden">
-            <div class="text-[11px] font-bold text-ink-500 uppercase tracking-wider mb-1">D'où ça vient &middot; {{ item.source_details|length }} source{% if item.source_details|length > 1 %}s{% endif %}</div>
-            {% for src in item.source_details %}
-            {% set fname = (src.source_file or '').split('/')|last %}
-            {% set labels = {'whatsapp': 'WhatsApp', 'email': 'Mail', 'image': 'Photo', 'audio': 'Vocal', 'pdf': 'PDF', 'data': 'Planning', 'text': 'Note'} %}
-            <div class="src">
-              <span class="src-type">{{ labels.get(src.source_type, src.source_type) }}</span>
-              <div class="min-w-0 flex-1">
-                <div class="text-[11px] text-ink-500">
-                  {% if src.sender %}<span class="font-semibold text-ink-700">{{ src.sender }}</span> &middot; {% endif %}
-                  {% if src.timestamp %}{{ src.timestamp|replace('T', ' ')|truncate(16, True, '') }} &middot; {% endif %}
-                  {% if src.source_type in ['image', 'audio', 'pdf'] %}<a href="/media/{{ fname }}" target="_blank" class="text-greg-700 hover:underline">ouvrir le fichier</a>{% endif %}
-                </div>
-                {% if src.source_type == 'audio' %}
-                <audio controls preload="none" class="mt-1 h-8 w-full max-w-sm"><source src="/media/{{ fname }}" /></audio>
-                {% endif %}
-                {% if src.source_type == 'image' %}
-                <a href="/media/{{ fname }}" target="_blank"><img src="/media/{{ fname }}" alt="Photo jointe : {{ fname }}" loading="lazy" class="mt-1 h-16 rounded border border-ink-200" onerror="this.remove()" /></a>
-                {% endif %}
-                {% if src.subject %}<div class="text-xs font-medium text-ink-800">{{ src.subject }}</div>{% endif %}
-                {% if src.text %}<div class="src-text">{% if src.source_type == 'audio' %}{{ src.text|replace('[VOCAL TRANSCRIT] ', '') }}<span class="block text-[10px] text-ink-500 mt-0.5">Transcription automatique, à vérifier à l'écoute.</span>{% else %}{{ src.text|replace('[IMAGE DECRITE] ', '')|truncate(170) }}{% endif %}</div>{% endif %}
-              </div>
-            </div>
-            {% endfor %}
-          </div>
-          <script type="application/json" class="item-data">{{ item|tojson }}</script>
+          {% if embed_sources %}<div class="hidden">{% include "_sources.html" %}</div>{% endif %}
+          <script type="application/json" class="item-data">{{ item.client|tojson }}</script>
         </div>
       </article>
       {% endfor %}
@@ -545,7 +506,7 @@
         <div class="flex gap-2 text-xs py-1"><span class="font-bold text-ink-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Départ {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.id }}</span></span></div>
         {% endfor %}
         {% for e in day.arrivees %}
-        <button class="side-link flex gap-2" onclick="filterText('{{ e.logement.split(' ')[1]|lower|e if e.logement.split(' ')|length > 1 else e.logement|lower|e }}')" title="Voir les tâches liées à ce logement"><span class="font-bold text-greg-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Arrivée {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.nb }} pers. · {{ e.id }}</span></span></button>
+        <button class="side-link" style="display:flex; gap:8px" onclick="filterText('{{ e.logement.split(' ')[1]|lower|e if e.logement.split(' ')|length > 1 else e.logement|lower|e }}')" title="Voir les tâches liées à ce logement"><span class="font-bold text-greg-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Arrivée {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.nb }} pers. · {{ e.id }}</span></span></button>
         {% endfor %}
       {% else %}
         <div class="text-xs text-ink-500">Aucune arrivée ni départ au planning.</div>
@@ -670,446 +631,7 @@
   </div>
 </div>
 
-<script>
-let currentItemHash = null;
-
-function showToast(msg, kind) {
-  const c = document.getElementById('toast-container');
-  const t = document.createElement('div');
-  const bg = kind === 'error' ? 'bg-urgent-500' : (kind === 'warn' ? 'bg-action-500' : 'bg-ink-900');
-  t.className = `toast ${bg} text-white px-4 py-2 rounded-md shadow-lg text-sm font-medium max-w-sm`;
-  t.textContent = msg;
-  c.appendChild(t);
-  setTimeout(() => t.remove(), 3500);
-}
-
-function getItemData(btn) {
-  const article = btn.closest('article');
-  const script = article.querySelector('script.item-data');
-  return { article, data: JSON.parse(script.textContent), hash: article.dataset.itemHash };
-}
-
-async function markDone(btn) {
-  const { article, data, hash } = getItemData(btn);
-  if (!hash) { showToast('Mode statique : actions interactives via le serveur.', 'warn'); return; }
-  try {
-    const r = await fetch(`/api/items/${hash}/done`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: data.title, category: data.category }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    article.classList.add('item-done');
-    btn.outerHTML = `<span class="text-xs text-ink-500 font-medium">Marque fait</span><button onclick="reopenItem(this)" class="text-xs text-greg-600 hover:text-greg-700 font-medium">Rouvrir</button>`;
-    showToast('Marque fait', 'info');
-  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
-}
-
-async function reopenItem(btn) {
-  const { hash } = getItemData(btn);
-  if (!hash) return;
-  try {
-    const r = await fetch(`/api/items/${hash}/reopen`, { method: 'POST' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    await softReload();
-  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
-}
-
-async function setState(btn, newState) {
-  const article = btn.closest('article');
-  const script = article.querySelector('script.item-data');
-  const data = JSON.parse(script.textContent);
-  const hash = article.dataset.itemHash;
-  if (!hash) { showToast('Mode statique : actions via le serveur.', 'warn'); return; }
-  try {
-    const r = await fetch(`/api/items/${hash}/transition`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state: newState, title: data.title, category: data.category }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const labels = { doing: 'En cours', pending_validation: 'En attente validation', done: 'Fait', open: 'En attente' };
-    showToast(`Etat : ${labels[newState]}`, 'info');
-    await softReload();
-  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
-}
-
-async function dropCard(event, col) {
-  event.preventDefault();
-  col.classList.remove('over');
-  const hash = event.dataTransfer.getData('text/plain');
-  const card = document.querySelector(`.kcard[data-item-hash="${hash}"]`);
-  if (!card || card.parentNode === col) return;
-  await setState(card.querySelector('.item-title, button'), col.dataset.state);
-}
-
-async function changeCategory(el, newCategory) {
-  const article = el.closest('article');
-  const data = JSON.parse(article.querySelector('script.item-data').textContent);
-  const hash = article.dataset.itemHash;
-  if (!hash) { showToast('Ouvrez la page via le serveur pour modifier.', 'warn'); return; }
-  try {
-    const r = await fetch(`/api/items/${hash}/recategorize`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: data.title, from: data.category, to: newCategory }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    showToast('Priorité modifiée', 'info');
-    await softReload();
-  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
-}
-
-async function flagHallucination(btn) {
-  const article = btn.closest('article');
-  const script = article.querySelector('script.item-data');
-  const data = JSON.parse(script.textContent);
-  const hash = article.dataset.itemHash;
-  let box = article.querySelector('.flag-box');
-  if (!box) {
-    box = document.createElement('div');
-    box.className = 'flag-box pl-4 mt-2 flex items-center gap-2';
-    box.innerHTML = '<input type="text" placeholder="Pourquoi l\'IA se trompe ? (optionnel)" class="flex-1 text-xs px-2 py-1 border border-ink-200 rounded" /><button class="flag-send text-xs px-2.5 py-1 rounded bg-urgent-500 text-white font-medium">Envoyer</button>';
-    article.querySelector('.row-body').appendChild(box);
-    box.querySelector('.flag-send').onclick = () => flagHallucination(btn);
-    box.querySelector('input').focus();
-    return;
-  }
-  const note = box.querySelector('input').value;
-  box.remove();
-  try {
-    const r = await fetch(`/api/items/${hash}/flag-ai`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: data.title, category: data.category, feedback_type: 'hallucination', note }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    btn.outerHTML = '<span class="text-xs text-urgent-700 font-medium">Flag IA enregistre</span>';
-    showToast('Feedback enregistre dans action_log', 'warn');
-  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
-}
-
-function showScoreHelp() {
-  const modal = document.getElementById('score-help-modal');
-  if (modal) modal.classList.remove('hidden');
-}
-function closeScoreHelp() {
-  const modal = document.getElementById('score-help-modal');
-  if (modal) modal.classList.add('hidden');
-}
-
-function openSourcesDrawer(btn) {
-  const article = btn.closest('article');
-  const script = article.querySelector('script.item-data');
-  const data = JSON.parse(script.textContent);
-  const payload = article.querySelector('.sources-payload');
-
-  document.getElementById('sources-title').textContent = data.title || 'Sources';
-  const body = document.getElementById('sources-body');
-  body.innerHTML = '';
-
-  // Resume de l'item
-  const summary = document.createElement('div');
-  summary.className = 'mb-5 pb-4 border-b border-ink-100';
-  summary.innerHTML = `
-    <div class="flex items-center gap-2 mb-2">
-      <span class="inline-flex items-center px-2 py-0.5 rounded bg-ink-100 text-ink-700 text-xs font-bold uppercase">${data.category || ''}</span>
-      <span class="inline-flex items-center px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 text-xs font-bold border border-urgent-100">${data.urgency_score ?? '-'}/100</span>
-      ${data.logement ? `<span class="inline-flex items-center px-2 py-0.5 rounded bg-ink-100 text-ink-700 text-xs">${data.logement}</span>` : ''}
-    </div>
-    ${data.description ? `<p class="text-sm text-ink-700 leading-relaxed mb-2">${data.description}</p>` : ''}
-    ${data.action_needed ? `<div class="bg-ink-50 border-l-2 border-greg-500 px-3 py-2 rounded-r text-sm text-ink-900"><span class="font-semibold text-greg-700">À faire :</span> ${data.action_needed}</div>` : ''}
-    ${data.assignee ? `<p class="text-xs text-ink-500 mt-2"><span class="font-medium text-ink-700">À contacter :</span> ${data.assignee}</p>` : ''}
-  `;
-  body.appendChild(summary);
-
-  // Sources depuis le payload (contient images, audios, PDFs, textes)
-
-  if (payload) {
-    const clone = payload.cloneNode(true);
-    clone.classList.remove('hidden');
-    body.appendChild(clone);
-  } else {
-    body.insertAdjacentHTML('beforeend', '<p class="text-sm text-ink-500">Pas de détails disponibles.</p>');
-  }
-
-  document.getElementById('sources-overlay').classList.remove('hidden');
-  document.body.style.overflow = 'hidden';
-}
-
-function closeSourcesDrawer(ev) {
-  if (ev && ev.target && ev.target.closest && ev.target.closest('aside') && !ev.target.closest('button[onclick*="closeSourcesDrawer"]')) {
-    return;
-  }
-  document.getElementById('sources-overlay').classList.add('hidden');
-  document.body.style.overflow = '';
-}
-
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSourcesDrawer(); });
-
-async function draftMail(btn) {
-  const { data, hash } = getItemData(btn);
-  if (!hash) { showToast('Mode statique : brancher le serveur pour la génération.', 'warn'); return; }
-  currentItemHash = hash;
-  document.getElementById('mail-modal').classList.remove('hidden');
-  document.getElementById('mail-modal').classList.add('flex');
-  document.getElementById('mail-loading').classList.remove('hidden');
-  document.getElementById('mail-content').classList.add('hidden');
-  try {
-    const r = await fetch(`/api/items/${hash}/draft-mail`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ item: data }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const draft = await r.json();
-    document.getElementById('mail-to').value = draft.to_suggested || '';
-    document.getElementById('mail-subject').value = draft.subject || '';
-    document.getElementById('mail-body').value = draft.body || '';
-    document.getElementById('mail-confirm-warning').classList.toggle('hidden', !draft.requires_confirmation);
-    document.getElementById('mail-loading').classList.add('hidden');
-    document.getElementById('mail-content').classList.remove('hidden');
-  } catch (e) {
-    showToast(`Erreur génération : ${e.message}`, 'error');
-    closeMailModal();
-  }
-}
-
-function closeMailModal() {
-  document.getElementById('mail-modal').classList.add('hidden');
-  document.getElementById('mail-modal').classList.remove('flex');
-  currentItemHash = null;
-}
-
-function openInMailClient() {
-  const to = encodeURIComponent(document.getElementById('mail-to').value);
-  const subject = encodeURIComponent(document.getElementById('mail-subject').value);
-  const body = encodeURIComponent(document.getElementById('mail-body').value);
-  if (currentItemHash) {
-    fetch(`/api/items/${currentItemHash}/confirm-send`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject: decodeURIComponent(subject), body: decodeURIComponent(body), recipient: decodeURIComponent(to) }),
-    }).catch(() => {});
-  }
-  window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
-  showToast('Draft ouvert dans ton client mail. Révise avant envoi.', 'info');
-  closeMailModal();
-}
-
-function switchTab(event, tabName) {
-  if (event) event.preventDefault();
-  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('actif'));
-  document.querySelectorAll('.nav-item[data-tab]').forEach(el => el.classList.remove('actif'));
-  const pane = document.getElementById('tab-' + tabName);
-  if (pane) pane.classList.add('actif');
-  document.querySelectorAll(`.nav-item[data-tab="${tabName}"]`).forEach(el => el.classList.add('actif'));
-  if (history.replaceState) history.replaceState(null, '', '#' + tabName);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function filterByAssignee(name) {
-  switchTab(null, 'taches');
-  const cards = document.querySelectorAll('#tab-taches .greg-card');
-  let shown = 0;
-  cards.forEach(card => {
-    const title = card.querySelector('h3')?.textContent || '';
-    const match = title.toLowerCase().includes(name.toLowerCase());
-    card.style.display = match ? '' : 'none';
-    if (match) shown++;
-  });
-  showToast(`${shown} groupe(s) de taches pour ${name}`, 'info');
-  // Ajouter un bouton reset en haut si pas déjà present
-  let banner = document.getElementById('taches-filter-banner');
-  if (!banner) {
-    banner = document.createElement('div');
-    banner.id = 'taches-filter-banner';
-    banner.className = 'bg-greg-50 border border-greg-200 rounded-lg p-3 mb-4 flex items-center justify-between';
-    document.querySelector('#tab-taches .mb-8').after(banner);
-  }
-  banner.innerHTML = `<span class="text-sm text-greg-700">Filtre actif : <strong>${name}</strong></span>
-    <button onclick="clearAssigneeFilter()" class="text-xs px-2.5 py-1 rounded bg-white border border-greg-200 text-greg-700 hover:bg-greg-100 font-medium">Voir tous les équipiers</button>`;
-}
-
-function clearAssigneeFilter() {
-  document.querySelectorAll('#tab-taches .greg-card').forEach(c => c.style.display = '');
-  const b = document.getElementById('taches-filter-banner');
-  if (b) b.remove();
-}
-
-let currentCat = 'all';
-let only48 = false;
-
-function toggle48(btn) {
-  only48 = !only48;
-  btn.dataset.on = only48 ? '1' : '0';
-  btn.classList.toggle('on', only48);
-  refreshList();
-}
-
-function setCat(cat) {
-  currentCat = cat;
-  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t.dataset.cat === cat));
-  const sel = document.getElementById('f-cat'); if (sel) sel.value = cat;
-  refreshList();
-  document.getElementById('list-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-function refreshList() {
-  const q = (document.getElementById('search')?.value || '').toLowerCase().trim();
-  const person = document.getElementById('f-person')?.value || '';
-  let shown = 0;
-  document.querySelectorAll('.section-block').forEach(sec => {
-    let any = false;
-    sec.querySelectorAll('article').forEach(art => {
-      const done = art.classList.contains('item-done');
-      let ok = true;
-      if (currentCat === 'done') ok = done;
-      else if (currentCat !== 'all') ok = !done && art.dataset.cat === currentCat;
-      if (ok && q) ok = art.dataset.search.includes(q);
-      if (ok && only48) ok = art.dataset.recent === '1';
-      if (ok && person) ok = art.dataset.search.includes(person);
-      art.style.display = ok ? '' : 'none';
-      if (ok) { any = true; shown++; }
-    });
-    sec.style.display = any ? '' : 'none';
-    if (currentCat !== 'all' || q || only48 || person) sec.classList.remove('folded');
-  });
-  const c = document.getElementById('list-count');
-  if (c) c.textContent = shown + (shown > 1 ? ' tâches affichées' : ' tâche affichée');
-}
-
-function focusHash(hash) {
-  switchTab(null, 'dashboard');
-  setCat('all');
-  const art = document.querySelector(`.section-block article[data-item-hash="${hash}"]`);
-  if (!art) { showToast('Tâche introuvable dans la liste', 'warn'); return; }
-  art.closest('.section-block').classList.remove('folded');
-  art.classList.add('open', 'flash');
-  setTimeout(() => art.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
-  setTimeout(() => art.classList.remove('flash'), 1700);
-}
-
-function focusItem(...words) {
-  setCat('all');
-  const art = [...document.querySelectorAll('.section-block article')].find(a => {
-    const t = a.querySelector('.item-title').textContent.toLowerCase() + ' ' + a.dataset.search;
-    return words.every(w => t.includes(w));
-  });
-  if (!art) { showToast('Point introuvable dans la liste', 'warn'); return; }
-  art.closest('.section-block').classList.remove('folded');
-  art.classList.add('open', 'flash');
-  art.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setTimeout(() => art.classList.remove('flash'), 1700);
-}
-
-async function toggleStep(box, index) {
-  const article = box.closest('article');
-  const hash = article.dataset.itemHash;
-  const counter = article.querySelector('.step-count');
-  const update = () => {
-    const all = article.querySelectorAll('.checks input');
-    const done = [...all].filter(i => i.checked).length;
-    if (counter) counter.textContent = `${done}/${all.length}`;
-  };
-  if (!hash) { box.checked = !box.checked; showToast('Ouvrez la page via le serveur pour cocher.', 'warn'); return; }
-  try {
-    const r = await fetch(`/api/items/${hash}/steps/${index}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ done: box.checked }),
-    });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    update();
-  } catch (e) { box.checked = !box.checked; showToast(`Non enregistré : ${e.message}`, 'error'); }
-}
-
-function filterText(text) {
-  switchTab(null, 'dashboard');
-  document.getElementById('f-person').value = '';
-  document.getElementById('search').value = text;
-  setCat('all');
-  const n = [...document.querySelectorAll('.section-block article')].filter(a => a.style.display !== 'none').length;
-  showToast(n ? `${n} tâche(s) liée(s) à « ${text} »` : `Aucune tâche liée à « ${text} »`, 'info');
-}
-
-function filterPerson(name) {
-  switchTab(null, 'dashboard');
-  const first = name.trim().split(/\s+/)[0];
-  const sel = document.getElementById('f-person');
-  const opt = [...sel.options].find(o => o.value === first.toLowerCase());
-  sel.value = opt ? opt.value : '';
-  if (!opt) document.getElementById('search').value = first;
-  setCat('all');
-}
-
-async function softReload() {
-  // Mise a jour en place : on recupere la page a jour et on remplace le contenu, sans rechargement.
-  const keep = {
-    open: [...document.querySelectorAll('.section-block article.open')].map(a => a.dataset.itemHash),
-    unfolded: [...document.querySelectorAll('.section-block:not(.folded)')].map(b => b.dataset.sectionKey),
-    tab: (document.querySelector('.tab-pane.actif') || {}).id,
-    search: document.getElementById('search')?.value || '',
-    person: document.getElementById('f-person')?.value || '',
-    y: window.scrollY,
-  };
-  const html = await (await fetch('/', { credentials: 'same-origin' })).text();
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  document.querySelector('main').innerHTML = doc.querySelector('main').innerHTML;
-  document.querySelector('.right-aside').innerHTML = doc.querySelector('.right-aside').innerHTML;
-  document.querySelectorAll('.tab-pane').forEach(el => el.classList.toggle('actif', el.id === keep.tab));
-  document.querySelectorAll('.section-block').forEach(b => b.classList.toggle('folded', !keep.unfolded.includes(b.dataset.sectionKey)));
-  keep.open.forEach(h => document.querySelector(`.section-block article[data-item-hash="${h}"]`)?.classList.add('open'));
-  document.getElementById('search').value = keep.search;
-  document.getElementById('f-person').value = keep.person;
-  const b48 = document.getElementById('only48'); if (b48) b48.classList.toggle('on', only48);
-  setCatQuiet(currentCat);
-  window.scrollTo(0, keep.y);
-}
-
-function setCatQuiet(cat) {
-  currentCat = cat;
-  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t.dataset.cat === cat));
-  const sel = document.getElementById('f-cat'); if (sel) sel.value = cat;
-  refreshList();
-}
-
-function toggleRow(head) { head.closest('article').classList.toggle('open'); }
-
-function toggleExpandAll(btn) {
-  const open = btn.dataset.open !== '1';
-  btn.dataset.open = open ? '1' : '0';
-  btn.title = open ? 'Tout replier' : 'Tout déplier';
-  document.querySelectorAll('.section-block article').forEach(a => a.classList.toggle('open', open));
-}
-
-function toggleSort(btn) {
-  const dir = btn.dataset.dir === 'desc' ? 'asc' : 'desc';
-  btn.dataset.dir = dir;
-  btn.title = dir === 'desc' ? "Plus urgent d'abord" : "Moins urgent d'abord";
-  document.querySelectorAll('.section-block .rows').forEach(container => {
-    const items = Array.from(container.querySelectorAll('article'));
-    items.sort((a, b) => (dir === 'desc' ? 1 : -1) * (Number(b.dataset.score) - Number(a.dataset.score)));
-    items.forEach(it => container.appendChild(it));
-  });
-  const order = ['urgent', 'action_jour', 'suivi', 'info'];
-  if (dir === 'asc') order.reverse();
-  const blocks = [...document.querySelectorAll('.section-block')];
-  const parent = blocks[0]?.parentNode;
-  const anchor = blocks[blocks.length - 1]?.nextSibling;
-  order.forEach(key => {
-    const b = blocks.find(x => x.dataset.sectionKey === key);
-    if (b) parent.insertBefore(b, anchor);
-  });
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  refreshList();
-});
-
-window.addEventListener('hashchange', () => {
-  const h = (location.hash || '').replace('#', '');
-  if (h && document.getElementById('tab-' + h)) switchTab(null, h);
-});
-
-(function initTabFromHash() {
-  const h = (location.hash || '').replace('#', '');
-  if (h && document.getElementById('tab-' + h)) switchTab(null, h);
-})();
-</script>
+<script>{{ app_js|safe }}</script>
 
 </body>
 </html>
