@@ -122,3 +122,9 @@ def test_all_connectors_have_name_and_status():
 def test_connector_summary_matches_all():
     s = connector_summary()
     assert len(s) == len(ALL_CONNECTORS)
+
+
+def test_echeances_triees_par_date():
+    from src.render import _deadline_key
+    d = ["12/12 16h00", "10/12", "10/12 12h00", "15/12", "10/12 14h00"]
+    assert sorted(d, key=_deadline_key) == ["10/12 12h00", "10/12 14h00", "10/12", "12/12 16h00", "15/12"]

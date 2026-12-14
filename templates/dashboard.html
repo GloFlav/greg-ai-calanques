@@ -66,6 +66,8 @@
   .checks { list-style:none; margin:0; padding:0; font-size:13px; color:#1F2733; }
   .checks li { padding:3px 0; line-height:1.45; }
   .checks input:checked + .step-text { color:#5B6573; text-decoration:line-through; }
+  .side-link { display:block; width:100%; text-align:left; font-size:12px; padding:5px 6px; border-radius:6px; }
+  .side-link:hover { background:#EAF3FB; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -472,11 +474,11 @@
     {% if deadlines %}
     <div class="mini-card">
       <div class="mini-card-title">Échéances</div>
-      {% for it in deadlines[:6] %}
-      <div class="text-xs py-1 border-b border-ink-100 last:border-0">
+      {% for it in deadlines %}
+      <button onclick="focusHash('{{ it.item_hash }}')" class="side-link">
         <span class="font-bold text-urgent-700">{{ it.deadline }}</span>
-        <span class="block text-ink-800 leading-snug truncate" title="{{ it.title }}">{{ it.title }}</span>
-      </div>
+        <span class="block text-ink-800 leading-snug">{{ it.title }}</span>
+      </button>
       {% endfor %}
     </div>
     {% endif %}
@@ -485,7 +487,10 @@
     <div class="mini-card">
       <div class="mini-card-title">Déjà résolu · {{ resolved_items|length }}</div>
       {% for it in resolved_items %}
-      <div class="flex gap-2 text-xs py-1"><span class="text-suivi-700 font-bold">✓</span><span class="text-ink-800 leading-snug">{{ it.title }}{% if it.last_event_at %}<span class="block text-[10px] text-ink-500">{{ it.last_event_at }}</span>{% endif %}</span></div>
+      <button onclick="focusHash('{{ it.item_hash }}')" class="side-link">
+        <span class="text-suivi-700 font-bold">✓</span> <span class="text-ink-800 leading-snug">{{ it.title }}</span>
+        {% if it.last_event_at %}<span class="block text-[10px] text-ink-500">{{ it.last_event_at }}</span>{% endif %}
+      </button>
       {% endfor %}
     </div>
     {% endif %}
@@ -848,6 +853,16 @@ function refreshList() {
   });
   const c = document.getElementById('list-count');
   if (c) c.textContent = shown + (shown > 1 ? ' tâches affichées' : ' tâche affichée');
+}
+
+function focusHash(hash) {
+  switchTab(null, 'dashboard');
+  setCat('all', document.querySelector('.tile[data-cat="all"]'));
+  const art = document.querySelector(`.section-block article[data-item-hash="${hash}"]`);
+  if (!art) { showToast('Tâche introuvable dans la liste', 'warn'); return; }
+  art.classList.add('open', 'flash');
+  setTimeout(() => art.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+  setTimeout(() => art.classList.remove('flash'), 1700);
 }
 
 function focusItem(...words) {

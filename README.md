@@ -16,7 +16,7 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                 # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi directement, en lecture seule. Sans clé API, `--skip-ai` produit une version dégradée par mots-clés, signalée comme telle. Tests : `pytest` (48 tests).
+`output/dashboard.html` s'ouvre aussi directement, en lecture seule. Sans clé API, `--skip-ai` produit une version dégradée par mots-clés, signalée comme telle. Tests : `pytest` (49 tests).
 
 ## Ce que fait la page
 

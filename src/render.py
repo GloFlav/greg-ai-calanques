@@ -48,6 +48,16 @@ def _format_as_of(as_of: str | None) -> str:
     return f"{_JOURS[dt.weekday()]} {dt.day} {_MOIS[dt.month - 1]} {dt.year} · {dt:%Hh%M}"
 
 
+def _deadline_key(deadline: str) -> tuple:
+    """Tri chronologique d'une echeance 'JJ/MM' ou 'JJ/MM HHhMM' (sans heure = fin de journee)."""
+    import re
+    m = re.match(r"(\d{1,2})/(\d{1,2})(?:\s+(\d{1,2})h(\d{2})?)?", deadline or "")
+    if not m:
+        return (99, 99, 99, 99)
+    day, month, hour, minute = m.groups()
+    return (int(month), int(day), int(hour) if hour else 23, int(minute) if minute else 59)
+
+
 def group_items(items: list[dict]) -> list[dict]:
     buckets: dict[str, list[dict]] = {k: [] for k in CATEGORY_META.keys()}
     for item in items:
@@ -98,7 +108,7 @@ def render_dashboard(
     resolved_items = [i for i in items if i.get("resolved")]
     deadlines = sorted(
         [i for i in items if i.get("deadline") and not i.get("resolved")],
-        key=lambda i: -i.get("urgency_score", 0),
+        key=lambda i: _deadline_key(i["deadline"]),
     )
 
     security_report = analysis_result.get("security_report") or {}
