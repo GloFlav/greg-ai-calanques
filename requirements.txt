@@ -1,4 +1,5 @@
-anthropic>=0.40.0
+anthropic
+langsmith>=0.40.0
 groq>=0.13.0
 pypdf>=5.0.0
 Pillow>=10.0.0

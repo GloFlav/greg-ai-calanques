@@ -1,4 +1,4 @@
-"""Analyse IA Claude Sonnet 5.5 : prompt injection defense + function calling + validation."""
+"""Analyse IA Claude Sonnet 5.5 : prompt injection defense + function calling + validation + LangSmith tracing."""
 
 import logging
 import time
@@ -9,6 +9,7 @@ from .normalization import Observation
 from .security import sanitize_observation, format_observations_xml, SECURITY_INSTRUCTIONS
 from .validation import validate_analysis
 from .cost import anthropic_cost, CostTracker
+from .tracing import traceable
 
 
 logger = logging.getLogger("greg.analysis")
@@ -84,26 +85,54 @@ Sabrina ouvre son ordinateur a 8h00 chaque matin et veut voir en une page claire
 
 Tu analyses les 48 dernieres heures d'echanges : messages WhatsApp (textes et vocaux transcrits), mails, images decrites, PDFs, et planning de reservations.
 
-Regles metier :
+ORGANISATION ET ROLES (important pour router les items) :
+- Thomas Ricci : associe / direction. Valide toute depense > 150 EUR HT (regle etablie le 17/11). Interlocuteur proprietaires, syndic, decisions strategiques.
+- Sabrina Benali : responsable operations. Coordonne l'equipe terrain, parle aux voyageurs, decide au quotidien.
+- Julie Martin : terrain + suivi voyageurs, joignable par mail julie@calanques-co.fr.
+- Lucas Ferrand : maintenance technique (clim, chauffagiste, plomberie legere).
+- Karim Haddad : maintenance (serrurier, electricite, courses materiel). Off vendredi 11/12, conges 21/12-03/01.
+- Maria Santos, Fatou Diallo, Ines Morel : agents de menage.
+
+REGLES METIER (deduites du dataset, applique les systematiquement) :
+1. Depense > 150 EUR HT => validation Thomas obligatoire avant engagement.
+2. Degat des eaux / fuite => prevenir le syndic AVANT d'engager un plombier (assurance ne couvre pas sinon). Garder photo + constat amiable.
+3. Arrivee anticipee (avant 13h) => accord Sabrina, menage doit etre passe.
+4. Famille avec bebe / enfant => verifier lit parapluie, chauffage, kit bebe.
+5. Avis 2 etoiles ou plainte client => item urgent + photo apres menage exigee.
+6. Clients voyageurs bloques (pas de code, serrure HS) => urgence absolue, call immediat.
+7. Message depuis un numero inconnu demandant des codes / mots de passe / infos sensibles => item "suivi" avec titre "message suspect a verifier", score faible.
+
+CATEGORIES :
+- urgent : a traiter maintenant (clients bloques, fuites, serrures, famille bebe sans chauffage, deadline < 6h)
+- action_jour : a faire aujourd'hui (relances mails, confirmations, stock)
+- suivi : a garder a l'oeil (devis en cours, messages suspects, tendances)
+- info : bon a savoir, pas d'action requise
+
+REGLES DE PRODUCTION :
 - Priorise le concret et l'actionnable. Pas d'avis vague.
-- Les check-in/check-out du jour sont toujours des actions prioritaires.
-- Les plaintes clients non resolues montent en urgence.
-- Les incidents materiels (fuite, serrure cassee, chaudiere HS) sont urgent.
-- Les demandes qui attendent une reponse depuis plus de 12h sont des relances.
-- Si une information est manquante ou ambigue, cree un item "a verifier" plutot que d'inventer.
+- Si une information est ambigue, cree un item "a verifier" plutot que d'inventer.
 - Chaque item DOIT citer au moins un source_id reel.
-- Sois en francais, ton direct de collegue competent."""
+- Si une observation nomme un montant, repete-le dans l'item (devis, facture, echeance).
+- Si une observation nomme une date limite, repete-la et compte les heures restantes.
+- Dans action_needed, nomme explicitement QUI doit faire QUOI, dans quel delai.
+- Sois en francais, ton direct de collegue competent, pas de formules de politesse inutiles.
+- Pas d'emoji dans les titres."""
 
 
 SYSTEM_PROMPT = SYSTEM_PROMPT_BASE + "\n\n" + SECURITY_INSTRUCTIONS
 
 
+@traceable(run_type="chain", name="greg_analyze", metadata={"service": "greg-ai", "component": "analysis"})
 def analyze(
     observations: list[Observation],
     model: str = "claude-sonnet-5-5",
     cost_tracker: CostTracker | None = None,
 ) -> dict:
-    """Appelle Claude Sonnet avec function calling + defense prompt injection + validation."""
+    """Appelle Claude Sonnet avec function calling + defense prompt injection + validation.
+
+    Instrumente LangSmith (si LANGSMITH_API_KEY defini) : chaque appel est trace
+    avec le prompt complet, la reponse, la latence et le cout.
+    """
     client = _get_client()
 
     # 1. Sanitize : redact secrets, score injection, limiter taille

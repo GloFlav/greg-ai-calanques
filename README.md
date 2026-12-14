@@ -6,17 +6,35 @@ Prototype pour transformer l'export brut des outils d'une conciergerie (WhatsApp
 
 | Couche | Outil | Pourquoi |
 |---|---|---|
-| **Backend** | Python 3.13 + FastAPI | Simple, rapide à bootstrapper, runtime de l'équipe |
+| **Backend** | Python 3.13 + FastAPI | Même stack que Greg AI prod (Python + FastAPI + React + GCP) |
 | **LLM analyse** | Claude Sonnet 5.5 (function calling + prompt caching) | Qualité de raisonnement JSON, cache -90% sur re-runs |
 | **LLM vision** | Claude Sonnet 5.5 (multimodal) | Même modèle = moins de contextes à gérer |
+| **Monitoring LLM** | LangSmith (`@traceable` decorator) | Trace chaque appel Claude en prod (prompt, réponse, latence, coût, cache) |
 | **Transcription audio** | Groq Whisper Large v3 Turbo | Latence basse, pas de GPU, ~0.02 €/min |
 | **Extraction PDF** | `pypdf` | Zéro dépendance système |
 | **Parse mail** | stdlib `email` + `mailbox` (.mbox et .eml) | Standard lib, pas de dépendance |
 | **Parse WhatsApp** | regex maison sur export texte | Format connu, parsing déterministe |
-| **Rendu** | HTML Jinja2 + Tailwind CSS (CDN) | Gain de temps, suffit pour un dashboard de lecture |
-| **Persistance** | SQLite (statuts fait/réouvert, hash items) | Zéro install, `output/greg.db` |
+| **Rendu** | HTML Jinja2 + Tailwind CSS (CDN) — palette brand `getgreg.ai` | Gain de temps, suffit pour un dashboard de lecture |
+| **Persistance** | SQLite en dev, Postgres en prod (`DATABASE_URL`) | Dev zéro install, prod Cloud SQL ready |
+| **Déploiement** | Docker multi-stage (non-root) → Cloud Run via `cloudbuild.yaml` | Standard GCP, autoscaling 0 → N |
+| **Secrets** | Secret Manager GCP en prod, `.env` local en dev | Pas de clé dans le repo |
 
-**React a été considéré** mais écarté pour tenir dans les 3h : un HTML statique avec du JavaScript vanilla sur l'interactivité (marquer fait, générer mail) donne 90% de la valeur en 10% du temps. L'archi reste prête à basculer en React (tous les items sont déjà exposés en JSON via `output/analysis.json`, le serveur FastAPI a les endpoints REST).
+**React a été considéré** mais écarté pour tenir dans les 3h : un HTML Jinja2 avec Tailwind + JavaScript vanilla sur l'interactivité (marquer fait, générer mail) donne 90% de la valeur en 10% du temps. L'archi reste prête à basculer en React (tous les items sont déjà exposés en JSON via `output/analysis.json`, le serveur FastAPI a les endpoints REST).
+
+**LangChain** a été écarté au profit de l'Anthropic SDK direct : pour un pipeline linéaire (ingest → observations → 1 appel LLM structuré → render), LangChain ajoute une couche d'abstraction sans gain. LangSmith est ajouté par contre, car le monitoring n'implique pas LangChain (`@traceable` suffit).
+
+### Alignement avec la stack Greg AI prod
+
+| Composant Greg AI prod | Équivalent dans ce prototype | Notes |
+|---|---|---|
+| Python + FastAPI | ✅ `app.py` + `src/` | Même runtime |
+| React | ⚠️ Jinja2 pour V1 | Tradeoff 3h, archi ready |
+| PostgreSQL | ⚠️ SQLite en dev, `src/db_postgres.py` stub | Switch via `DATABASE_URL` env |
+| GCP (Cloud Run + Secret Manager) | ✅ `Dockerfile` + `cloudbuild.yaml` + `.env.example` | Deploy: `gcloud builds submit` |
+| LangSmith monitoring | ✅ `src/tracing.py` + `@traceable` sur `analyze()` | Active si `LANGSMITH_API_KEY` défini |
+| LangChain orchestrateur | ⚠️ Anthropic SDK direct (JSON tool calling) | Ouvert à migration si gain pipeline multi-étapes |
+| Function calling | ✅ `report_dashboard` tool | Strict JSON schema, validation code |
+| Prompt caching | ✅ `cache_control: ephemeral` | -90% sur re-runs |
 
 ## Installation
 
@@ -25,7 +43,29 @@ python3.13 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Remplir ANTHROPIC_API_KEY (indispensable) et GROQ_API_KEY (optionnel, pour audios)
+# Remplir les clés :
+# - ANTHROPIC_API_KEY (obligatoire)    https://console.anthropic.com/settings/keys
+# - GROQ_API_KEY     (recommandé)      https://console.groq.com/keys
+# - LANGSMITH_API_KEY (optionnel)      https://smith.langchain.com
+```
+
+## Déploiement GCP (Cloud Run)
+
+```bash
+# 1. Créer les secrets dans Secret Manager
+echo -n "$ANTHROPIC_API_KEY" | gcloud secrets create ANTHROPIC_API_KEY --data-file=-
+echo -n "$GROQ_API_KEY"      | gcloud secrets create GROQ_API_KEY      --data-file=-
+echo -n "$LANGSMITH_API_KEY" | gcloud secrets create LANGSMITH_API_KEY --data-file=-
+echo -n "$DATABASE_URL"      | gcloud secrets create DATABASE_URL      --data-file=-
+
+# 2. Créer le repo Artifact Registry
+gcloud artifacts repositories create greg --repository-format=docker --location=europe-west1
+
+# 3. Lancer le build + deploy
+gcloud builds submit --config cloudbuild.yaml
+
+# Le service est déployé sur Cloud Run europe-west1 avec min-instances=0 (cold start accepté).
+# Autoscale 0 → 5 concurrency 20. Non-root user `greg` (UID 10001).
 ```
 
 ## Lancement
