@@ -17,12 +17,12 @@ Relancée, l'analyse ne traite que ce qui est nouveau. `--full` force une analys
 
 ## Ce que fait la page
 
-- **À vous de faire** : en tête, les actions de Sabrina elle-même, triées par urgence, cochables.
+- **À vous de faire** : en tête, les actions de Sabrina elle-même, triées par urgence, cochables. Une action cochée reste visible, barrée, et peut être décochée.
 - **Tâches** : une ligne par tâche, classée par priorité, avec responsable, échéance et sous-tâches. « D'où ça vient » ouvre les sources (message, mail, planning, photo, PDF, vocal) avec auteur et horodatage.
 - **Alertes calculées** : double réservation, codes d'accès écrits en clair, numéro inconnu qui demande les codes.
 - **Relancer** : un bouton par demande restée sans réponse ; le message est préparé, jamais envoyé.
-- Cocher une sous-tâche met à jour toutes les vues ; l'état suit les cases : une cochée, la tâche passe « en cours » ; toutes, « fini, en revue ».
-- **Suivi** (Kanban), **Équipe** (fiche par personne) et **Historique** (analyses, actions, relances).
+- **Sous-tâches synchronisées** : la même case se coche depuis « À vous de faire », la tâche ou sa carte Kanban, et toutes les vues suivent en 0,3 s. L'état suit les cases : une cochée, la tâche passe « en cours » ; toutes, « fini, en revue ».
+- **Suivi** (Kanban avec les sous-tâches sur chaque carte ; ce que l'équipe a déclaré fait arrive dans « Fini, en revue »), **Équipe** (fiche par personne) et **Historique** (analyses, actions, relances).
 - Filtres par responsable, recherche et période (tout, 48 h, intervalle).
 
 ## Organisation du code
