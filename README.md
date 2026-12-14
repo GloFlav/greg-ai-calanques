@@ -47,8 +47,8 @@ python app.py                            # http://localhost:8765
 
 | Analyse | Ce que l'IA reçoit | Tokens en entrée | Coût | Durée |
 |---|---|---|---|---|
-| Complète | 98 éléments des 48 h + 30 jours de contexte | 87 400 | 0,36 $ | 34 s |
-| Incrémentale | 5 vocaux nouvellement transcrits + 14 tâches existantes | 6 700 | 0,11 $ | 28 s |
+| Complète | 98 éléments des 48 h + 30 jours de contexte | 92 400 | 0,36 $ | 34 s |
+| Incrémentale | 5 vocaux nouvellement transcrits + 14 tâches existantes | 11 700 (dont 5 000 relus depuis le cache) | 0,11 $ | 28 s |
 | Rien de nouveau | rien | 0 | 0 | moins d'une seconde |
 
 L'analyse incrémentale a mis à jour 2 tâches et laissé les 12 autres inchangées : le vocal de Karim du 09/12 révèle que le digicode de l'immeuble du Vieux-Port est en panne, ce qui explique le voyageur bloqué.
