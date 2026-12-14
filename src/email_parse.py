@@ -8,8 +8,43 @@ from email.utils import parsedate_to_datetime
 import mailbox
 
 
+def _extract_pdf_attachments(msg) -> list[str]:
+    """Extrait le texte des PDFs attaches a un email via pypdf."""
+    extracted: list[str] = []
+    if not msg.is_multipart():
+        return extracted
+    try:
+        from pypdf import PdfReader
+        import io
+    except ImportError:
+        return extracted
+
+    for part in msg.walk():
+        ctype = part.get_content_type()
+        if ctype != "application/pdf":
+            continue
+        fname = part.get_filename() or "attachment.pdf"
+        try:
+            payload = part.get_payload(decode=True)
+            if not payload:
+                continue
+            reader = PdfReader(io.BytesIO(payload))
+            parts_text = []
+            for page in reader.pages:
+                try:
+                    parts_text.append(page.extract_text() or "")
+                except Exception:
+                    continue
+            text = "\n".join(parts_text).strip()
+            if text:
+                extracted.append(f"[PIECE JOINTE PDF: {fname}]\n{text[:3000]}")
+        except Exception:
+            continue
+    return extracted
+
+
 def _extract_message(msg) -> dict:
-    """Extrait un dict exploitable depuis un objet email.Message."""
+    """Extrait un dict exploitable depuis un objet email.Message, PDFs attaches inclus."""
     body_text = ""
     if msg.is_multipart():
         for part in msg.walk():
@@ -41,6 +76,11 @@ def _extract_message(msg) -> dict:
             except Exception:
                 body_text = ""
 
+    # Extraire PDFs attaches
+    pdf_texts = _extract_pdf_attachments(msg)
+    if pdf_texts:
+        body_text = (body_text or "").strip() + "\n\n" + "\n\n".join(pdf_texts)
+
     ts_raw = msg.get("Date", "")
     try:
         dt = parsedate_to_datetime(ts_raw) if ts_raw else None
@@ -53,7 +93,7 @@ def _extract_message(msg) -> dict:
         "subject": str(msg.get("Subject", "")),
         "timestamp_raw": ts_raw,
         "timestamp": dt.isoformat() if dt else None,
-        "body": (body_text or "").strip()[:4000],
+        "body": (body_text or "").strip()[:8000],
     }
 
 

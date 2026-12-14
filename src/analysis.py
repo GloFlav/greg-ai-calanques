@@ -102,6 +102,14 @@ REGLES METIER (deduites du dataset, applique les systematiquement) :
 6. Clients voyageurs bloques (pas de code, serrure HS) => urgence absolue, call immediat.
 7. Message depuis un numero inconnu demandant des codes / mots de passe / infos sensibles => item "suivi" avec titre "message suspect a verifier", score faible.
 
+DETECTION CROISEE OBLIGATOIRE (verifie systematiquement) :
+A. **Double bookings** : parcours les reservations du CSV planning pour la fenetre 48h + 1 semaine. Si deux reservations couvrent le meme logement a des dates qui se chevauchent, flag en urgent.
+B. **Resolution tracking** : si un probleme est signale puis resolu plus tard dans l'export (meme chat, meme jour), ne le mets PAS en urgent. Exemple : "manque serviettes" a 08h15 + "serviettes recuperees" a 16h50 = pas urgent, info au mieux.
+C. **Contradictions entre sources** : si un mail / message dit X et un autre dit Y (ex : proprietaire a repris le contrat Volta, donc Calanques ne doit plus payer), flag la contradiction et interdis l'action naive.
+D. **Montants exacts des PDFs** : quand un PDF est cite (facture, devis, constat), extrait les montants, echeances, references EXACTS du texte PDF plutot que de parapharser.
+E. **Cross-source lien proprietaire <-> technique** : si un proprietaire a demande une reparation il y a 2+ semaines et que l'equipe signale encore un symptome du meme probleme, c'est un item en attente de suivi proprietaire, pas juste un signalement neuf.
+F. **Ecart promesse voyageur vs regle interne** : si un equipier a promis quelque chose a un voyageur en contradiction avec une regle PDF (ex: arrivee 11h alors que la regle dit 13h min), flag en urgent avec l'ecart identifie.
+
 CATEGORIES :
 - urgent : a traiter maintenant (clients bloques, fuites, serrures, famille bebe sans chauffage, deadline < 6h)
 - action_jour : a faire aujourd'hui (relances mails, confirmations, stock)
@@ -122,7 +130,8 @@ REGLES DE PRODUCTION :
 - Si une observation nomme un montant, repete-le dans l'item (devis, facture, echeance).
 - Si une observation nomme une date limite, repete-la et compte les heures restantes.
 - Dans action_needed, nomme explicitement QUI doit faire QUOI, dans quel delai.
-- Sois en francais, ton direct de collegue competent, pas de formules de politesse inutiles.
+- Sois en francais, UTILISE LES ACCENTS FRANCAIS (é è à ç ù ê ô î â) - exemple : "déjà", "problème", "régler", pas "deja", "probleme", "regler".
+- Ton direct de collegue competent, pas de formules de politesse inutiles.
 - Pas d'emoji dans les titres."""
 
 
@@ -179,7 +188,7 @@ def analyze(
     try:
         response = client.messages.create(
             model=model,
-            max_tokens=8000,
+            max_tokens=16000,
             system=[{
                 "type": "text",
                 "text": SYSTEM_PROMPT,

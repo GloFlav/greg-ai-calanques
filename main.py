@@ -160,6 +160,28 @@ def main():
                     f"[FALLBACK MOCK suite 2 echecs IA] {analysis_result['briefing']}"
                 )
 
+    # Etape 4b : cross-check code-side (double bookings, etc.)
+    try:
+        from src.cross_check import detect_double_bookings, booking_conflicts_as_items
+        # Cherche le CSV planning dans les observations
+        planning_csvs = [f for f in files if f.kind == "data" and "reservation" in f.path.name.lower()]
+        if planning_csvs:
+            conflicts = detect_double_bookings(planning_csvs[0].path)
+            if conflicts:
+                extra_items = booking_conflicts_as_items(conflicts)
+                analysis_result.setdefault("items", [])
+                # Deduplication : ne pas ajouter si le LLM a deja detecte ce logement
+                existing_titles_lc = {i.get("title", "").lower() for i in analysis_result["items"]}
+                for new in extra_items:
+                    if "double booking" not in " ".join(existing_titles_lc):
+                        analysis_result["items"].insert(0, new)
+                logger.info(f"Cross-check code : {len(conflicts)} double booking(s) detecte(s)")
+                analysis_result["cross_check_report"] = {
+                    "double_bookings": len(conflicts),
+                }
+    except Exception as e:
+        logger.warning(f"Cross-check code echoue : {e}")
+
     Path(args.analysis_out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.analysis_out).write_text(
         json.dumps(analysis_result, ensure_ascii=False, indent=2), encoding="utf-8"
