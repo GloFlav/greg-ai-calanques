@@ -307,6 +307,21 @@ async def api_draft_mail(item_hash_val: str, request: Request, _=Depends(_requir
     return {**draft, "relance_id": relance_id}
 
 
+@app.post("/api/relances", tags=["Dashboard"])
+async def api_relance(request: Request, _=Depends(_require_session)):
+    """Enregistre une relance composee par regle (demande restee sans reponse). Rien n'est envoye."""
+    default_limiter.check(request)
+    body = await request.json()
+    to, text = str(body.get("to", "")).strip()[:120], str(body.get("body", "")).strip()[:2000]
+    if not to or not text:
+        raise HTTPException(status_code=400, detail="Destinataire et message requis")
+    from src.db import add_relance
+    item_hash_val = str(body.get("item_hash", ""))[:64]
+    relance_id = add_relance(item_hash_val, to, str(body.get("subject", ""))[:200], text, actor=_current_user(request))
+    log_action("relance_preparee", item_hash_val, {"relance_id": relance_id, "to": to}, actor=_current_user(request))
+    return {"relance_id": relance_id}
+
+
 @app.post("/api/items/{item_hash_val}/confirm-send")
 async def api_confirm_send(item_hash_val: str, request: Request, _=Depends(_require_session)):
     """Route placeholder : loggue l'intention, NE PAS envoyer reellement.

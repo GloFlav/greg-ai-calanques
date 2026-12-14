@@ -27,6 +27,7 @@ python app.py                            # http://localhost:8765
 - **Équipe** : au clic sur une personne, sa fiche s'ouvre sur place (tâches et sous-tâches, demandes restées sans réponse, ce qu'elle a déclaré fait, absences annoncées).
 - **Historique** : chaque analyse, ce qu'elle a changé, chaque action, chaque relance préparée, vocabulaire appris.
 - Les actions se mettent à jour en place, sans recharger la page.
+- **Relancer** : une demande restée sans réponse a son bouton « Relancer Karim » ; le message est composé par règle, sans appel à l'IA, et gardé dans l'historique.
 - Sabrina garde la main : rien n'est envoyé, une relance est un brouillon conservé.
 
 ## Back et front

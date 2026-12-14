@@ -111,6 +111,8 @@
   details.fold > summary::after { content:"›"; float:right; font-size:14px; }
   details.fold[open] > summary { margin-bottom:6px; }
   details.fold[open] > summary::after { content:"⌄"; }
+  .relance-btn { font-size:11px; font-weight:700; color:white; background:#B45D09; border-radius:6px; padding:3px 9px; }
+  .relance-btn:hover { background:#8F4807; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -277,7 +279,7 @@
   </ul>
   {% endif %}
 
-  <div class="flex flex-wrap gap-2 mb-1">
+  <div class="flex flex-wrap gap-2 mt-3 mb-3">
     {% for c in (cross_check.conflicts if cross_check else []) %}
     <button onclick="focusHash('{{ conflict_hash }}')" class="alert-chip" title="{{ c.reservation_a }} {{ c.client_a }} et {{ c.reservation_b }} {{ c.client_b }}, détecté par contrôle du planning">Double réservation &middot; {{ c.logement }}</button>
     {% endfor %}
@@ -324,7 +326,7 @@
             <div class="item-title text-sm font-semibold text-ink-900 truncate">{{ item.title }}</div>
             <div class="text-xs text-ink-500 truncate">{{ item.assignee.split('/')|map('trim')|join(', ') }}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
           </div>
-          {% if item.pending %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="Demande restée sans réponse dans le groupe">{% if item.pending[0].to.startswith('Sabrina') %}{{ item.pending[0].by.split(' ')[0] }} attend votre réponse{% else %}À relancer : {{ item.pending[0].to.split(' ')[0] }}{% endif %}</span>{% endif %}
+          {% if item.pending %}{% set r = item.pending[0] %}{% if r.to.startswith('Sabrina') %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="« {{ r.text|truncate(120) }} »">{{ r.by.split(' ')[0] }} attend votre réponse</span>{% else %}<button class="relance-btn shrink-0" onclick="event.stopPropagation(); relancer(this)" data-hash="{{ item.item_hash }}" data-to="{{ r.to }}" data-text="{{ r.text }}" data-since="{{ r.since }}" title="Préparer la relance : « {{ r.text|truncate(100) }} »">Relancer {{ r.to.split(' ')[0] }}</button>{% endif %}{% endif %}
           {% if not item.in_window %}<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded bg-ink-100 text-ink-600" title="Aucune source dans les dernières 48 h : sujet plus ancien, remonté parce qu'il reste ouvert">Antérieur aux 48 h</span>{% endif %}
           {% if item.deadline %}<span class="hidden md:inline-flex shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 border border-urgent-100">Échéance {{ item.deadline }}</span>{% endif %}
           {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Close</span>
@@ -568,11 +570,15 @@
     <div class="mini-card">
       <div class="mini-card-title">À relancer &middot; {{ pending|length }}</div>
       {% for r in pending %}
-      <button {% if r.task_hash %}onclick="focusHash('{{ r.task_hash }}')"{% else %}disabled{% endif %} class="side-link">
-        <span class="font-bold text-action-700">{% if r.to.startswith('Sabrina') %}{{ r.by.split(' ')[0] }} vous attend{% else %}{{ r.to.split(' ')[0] }}{% endif %}</span>
-        <span class="text-ink-500">{{ r.status }}, demande du {{ r.since[8:10] }}/{{ r.since[5:7] }} {{ r.since[11:16] }}</span>
-        <span class="block text-ink-800 leading-snug">« {{ r.text|truncate(80) }} »</span>
-      </button>
+      <div class="py-1.5 border-b border-ink-100 last:border-0 text-xs">
+        <div><span class="font-bold text-action-700">{% if r.to.startswith('Sabrina') %}{{ r.by.split(' ')[0] }} vous attend{% else %}{{ r.to.split(' ')[0] }}{% endif %}</span>
+        <span class="text-ink-500">depuis le {{ r.since[8:10] }}/{{ r.since[5:7] }} à {{ r.since[11:16] }}</span></div>
+        <div class="text-ink-800 leading-snug">« {{ r.text|truncate(80) }} »</div>
+        <div class="flex gap-1 mt-1">
+          {% if not r.to.startswith('Sabrina') %}<button class="relance-btn" onclick="relancer(this)" data-hash="{{ r.task_hash or '' }}" data-to="{{ r.to }}" data-text="{{ r.text }}" data-since="{{ r.since }}">Relancer {{ r.to.split(' ')[0] }}</button>{% endif %}
+          {% if r.task_hash %}<button class="btn-quiet" onclick="focusHash('{{ r.task_hash }}')">Voir la tâche</button>{% endif %}
+        </div>
+      </div>
       {% endfor %}
     </div>
     {% endif %}
@@ -654,8 +660,8 @@
       <div class="flex items-center gap-2.5">
         <span class="greg-logo">G</span>
         <div>
-          <h3 class="text-base font-bold text-ink-900">Draft de relance</h3>
-          <p class="text-xs text-ink-500">Révise avant envoi, rien n'est envoye automatiquement.</p>
+          <h3 class="text-base font-bold text-ink-900">Relance à envoyer</h3>
+          <p class="text-xs text-ink-500">À relire avant envoi. Rien n'est envoyé automatiquement.</p>
         </div>
       </div>
       <button onclick="closeMailModal()" class="text-ink-400 hover:text-ink-700 text-2xl leading-none">&times;</button>
@@ -676,6 +682,7 @@
       </div>
       <div class="flex items-center justify-end gap-2 pt-3 border-t border-ink-100">
         <button onclick="closeMailModal()" class="px-4 py-2 text-sm text-ink-600 hover:bg-ink-50 rounded-md font-medium">Annuler</button>
+        <button onclick="copyRelance()" class="px-4 py-2 text-sm border border-ink-200 rounded-md hover:bg-ink-50 font-semibold">Copier le message</button>
         <button onclick="openInMailClient()" class="px-4 py-2 text-sm bg-greg-600 text-white rounded-md hover:bg-greg-700 font-semibold inline-flex items-center gap-1.5">Ouvrir dans mon client mail &rarr;</button>
       </div>
     </div>

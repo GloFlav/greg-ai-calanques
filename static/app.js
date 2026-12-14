@@ -209,6 +209,43 @@ async function draftMail(btn) {
   }
 }
 
+// Relance d'une demande restee sans reponse : message compose par regle (aucun appel IA), enregistre dans l'historique.
+async function relancer(btn) {
+  const { hash, to, text, since } = btn.dataset;
+  const first = to.split(' ')[0];
+  const when = since ? `${since.slice(8, 10)}/${since.slice(5, 7)} à ${since.slice(11, 16).replace(':', 'h')}` : '';
+  const body = `Bonjour ${first},\n\nJe reviens vers toi sur ma demande du ${when} :\n« ${text.trim()} »\n\nPeux-tu me répondre aujourd'hui ? Merci.\n\nSabrina`;
+  currentItemHash = hash || null;
+  const modal = document.getElementById('mail-modal');
+  modal.classList.remove('hidden'); modal.classList.add('flex');
+  document.getElementById('mail-loading').classList.add('hidden');
+  document.getElementById('mail-content').classList.remove('hidden');
+  document.getElementById('mail-confirm-warning').classList.add('hidden');
+  document.getElementById('mail-to').value = `${to} (WhatsApp)`;
+  document.getElementById('mail-subject').value = `Relance : ${text.trim().slice(0, 60)}`;
+  document.getElementById('mail-body').value = body;
+  try {
+    const r = await fetch('/api/relances', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_hash: hash || '', to, subject: `Relance : ${text.trim().slice(0, 60)}`, body }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    showToast(`Relance pour ${first} préparée et gardée dans l'historique`, 'ok');
+  } catch (e) {
+    showToast(`Relance non enregistrée : ${e.message}`, 'error');
+  }
+}
+
+async function copyRelance() {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('mail-body').value);
+    showToast('Message copié, prêt à coller dans WhatsApp', 'ok');
+  } catch (e) {
+    document.getElementById('mail-body').select();
+    showToast('Copie impossible : le texte est sélectionné, faites Cmd+C', 'warn');
+  }
+}
+
 function closeMailModal() {
   document.getElementById('mail-modal').classList.add('hidden');
   document.getElementById('mail-modal').classList.remove('flex');
