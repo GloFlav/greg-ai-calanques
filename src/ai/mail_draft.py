@@ -9,8 +9,8 @@ import time
 import html
 import anthropic
 
-from .cost import anthropic_cost, CostTracker
-from .security import SECURITY_INSTRUCTIONS
+from src.ai.cost import anthropic_cost, CostTracker
+from src.ai.security import SECURITY_INSTRUCTIONS
 
 
 logger = logging.getLogger("greg.mail_draft")

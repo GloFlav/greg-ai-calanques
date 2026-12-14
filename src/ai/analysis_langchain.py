@@ -18,11 +18,11 @@ import re
 import time
 from dataclasses import asdict
 
-from .normalization import Observation
-from .security import sanitize_observation, format_observations_xml, SECURITY_INSTRUCTIONS
-from .validation import validate_analysis
-from .cost import anthropic_cost, CostTracker
-from .tracing import traceable
+from src.sources.normalization import Observation
+from src.ai.security import sanitize_observation, format_observations_xml, SECURITY_INSTRUCTIONS
+from src.ai.validation import validate_analysis
+from src.ai.cost import anthropic_cost, CostTracker
+from src.ai.tracing import traceable
 
 logger = logging.getLogger("greg.analysis_langchain")
 

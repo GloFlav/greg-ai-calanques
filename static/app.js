@@ -466,17 +466,9 @@ async function toggleStep(box, index, hashArg) {
       body: JSON.stringify({ done: box.checked }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    document.querySelectorAll(`input[data-step="${hash}-${index}"]`).forEach(i => { i.checked = box.checked; });
-    const article = document.querySelector(`.section-block article[data-item-hash="${hash}"]`);
-    if (article) {
-      const all = article.querySelectorAll('.checks input');
-      const counter = article.querySelector('.step-count');
-      if (counter) counter.textContent = `${[...all].filter(i => i.checked).length}/${all.length}`;
-    }
-    const mine = document.querySelectorAll('#my-actions li');
-    mine.forEach(li => li.classList.toggle('mine-done', li.querySelector('input').checked));
-    const left = [...mine].filter(li => !li.querySelector('input').checked).length;
-    const n = document.getElementById('my-count'); if (n) n.textContent = left;
+    // Une seule source de verite : on relit l'etat du serveur, donc la liste, "A vous de faire",
+    // le Kanban et la fiche Equipe affichent tous la meme chose.
+    await softReload();
   } catch (e) { box.checked = !box.checked; showToast(`Non enregistré : ${e.message}`, 'error'); }
 }
 
@@ -504,6 +496,8 @@ function filterPerson(name) {
 async function softReload() {
   // Mise a jour en place : on recupere la page a jour et on remplace le contenu, sans rechargement.
   const keep = {
+    mineAll: document.getElementById('my-actions')?.classList.contains('all') || false,
+    members: [...document.querySelectorAll('.member-row.opened')].map(r => r.dataset.member),
     ksearch: document.getElementById('k-search')?.value || '',
     kperson: document.getElementById('k-person')?.value || '',
     open: [...document.querySelectorAll('.section-block article.open')].map(a => a.dataset.itemHash),
@@ -524,6 +518,11 @@ async function softReload() {
   document.getElementById('f-person').value = keep.person;
   const ks = document.getElementById('k-search'); if (ks) ks.value = keep.ksearch || '';
   const kp = document.getElementById('k-person'); if (kp) kp.value = keep.kperson || '';
+  document.getElementById('my-actions')?.classList.toggle('all', keep.mineAll);
+  keep.members.forEach(m => {
+    const row = document.querySelector(`.member-row[data-member="${m}"]`);
+    if (row) { row.classList.add('opened'); row.nextElementSibling.classList.remove('hidden'); }
+  });
   syncPeriodControls();
   setCatQuiet(currentCat);
   refreshKanban();

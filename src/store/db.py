@@ -16,7 +16,7 @@ from contextlib import contextmanager
 logger = logging.getLogger("greg.db")
 
 
-DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "output" / "greg.db"
+DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "output" / "greg.db"
 
 
 SCHEMA = """
@@ -427,12 +427,6 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
     """
     for item in items:
         item.setdefault("ai_category", item["category"])
-    try:
-        from .queries import apply_security_rules
-        apply_security_rules(items, db_path)
-    except Exception:
-        pass  # les regles de securite completent l'analyse, elles ne doivent jamais empecher l'affichage
-    for item in items:
         # task_id : identifiant stable attribue a la creation, conserve d'une analyse a l'autre.
         item["item_hash"] = item.get("task_id") or item_hash(item["title"], item["ai_category"])
     hashes = [i["item_hash"] for i in items]

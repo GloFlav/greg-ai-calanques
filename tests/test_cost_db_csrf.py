@@ -2,15 +2,15 @@
 
 import pytest
 
-from src.cost import anthropic_cost, whisper_cost, CostTracker
-from src.db import item_hash, mark_done, reopen, get_status, enrich_items_with_status, init_db
-from src.csrf import new_token
+from src.ai.cost import anthropic_cost, whisper_cost, CostTracker
+from src.store.db import item_hash, mark_done, reopen, get_status, enrich_items_with_status, init_db
+from src.web.csrf import new_token
 
 
 @pytest.fixture
 def tmp_db(tmp_path, monkeypatch):
     db = tmp_path / "test.db"
-    monkeypatch.setattr("src.db.DEFAULT_DB_PATH", db)
+    monkeypatch.setattr("src.store.db.DEFAULT_DB_PATH", db)
     init_db(db)
     return db
 
@@ -84,7 +84,7 @@ def test_csrf_token_unique():
 
 
 def test_sous_taches_cochees_persistantes(tmp_path):
-    from src.db import enrich_items_with_status, set_step, split_steps
+    from src.store.db import enrich_items_with_status, set_step, split_steps
     db = tmp_path / "t.db"
     item = {"title": "Fuite", "category": "urgent",
             "action_needed": "Thomas : appeler le syndic. Julie : prendre des photos."}
@@ -97,7 +97,7 @@ def test_sous_taches_cochees_persistantes(tmp_path):
 
 
 def test_priorite_corrigee_garde_le_meme_identifiant(tmp_path):
-    from src.db import enrich_items_with_status, set_category_override
+    from src.store.db import enrich_items_with_status, set_category_override
     db = tmp_path / "t.db"
     item = {"title": "Stock", "category": "action_jour", "action_needed": ""}
     first = enrich_items_with_status([dict(item)], db_path=db)[0]

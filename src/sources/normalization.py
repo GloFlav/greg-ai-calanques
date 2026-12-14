@@ -7,11 +7,11 @@ import json
 import re
 from email.utils import parsedate_to_datetime
 
-from .ingestion import RawFile, parse_whatsapp_chat
-from .transcription import transcribe_audio
-from .vision import describe_image
-from .pdf_extract import extract_pdf_text
-from .email_parse import parse_eml, parse_mbox
+from src.sources.ingestion import RawFile, parse_whatsapp_chat
+from src.sources.transcription import transcribe_audio
+from src.sources.vision import describe_image
+from src.sources.pdf_extract import extract_pdf_text
+from src.sources.email_parse import parse_eml, parse_mbox
 
 
 @dataclass

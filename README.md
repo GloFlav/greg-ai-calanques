@@ -13,7 +13,7 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                            # http://localhost:8765
 ```
 
-Relancée, l'analyse ne traite que ce qui est nouveau. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (49 tests).
+Relancée, l'analyse ne traite que ce qui est nouveau. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (50 tests).
 
 ## Ce que fait la page
 
@@ -21,8 +21,25 @@ Relancée, l'analyse ne traite que ce qui est nouveau. `--full` force une analys
 - **Tâches** : une ligne par tâche, classée par priorité, avec responsable, échéance et sous-tâches. « D'où ça vient » ouvre les sources (message, mail, planning, photo, PDF, vocal) avec auteur et horodatage.
 - **Alertes calculées** : double réservation, codes d'accès écrits en clair, numéro inconnu qui demande les codes.
 - **Relancer** : un bouton par demande restée sans réponse ; le message est préparé, jamais envoyé.
+- Cocher une sous-tâche met à jour toutes les vues ; l'état suit les cases : une cochée, la tâche passe « en cours » ; toutes, « fini, en revue ».
 - **Suivi** (Kanban), **Équipe** (fiche par personne) et **Historique** (analyses, actions, relances).
 - Filtres par responsable, recherche et période (tout, 48 h, intervalle).
+
+## Organisation du code
+
+```
+main.py            analyse : export -> observations -> IA + règles -> base et page
+app.py             serveur : page, API JSON, actions de Sabrina
+src/sources/       lecture de l'export (WhatsApp, mails, PDF, photos, vocaux)
+src/ai/            analyse Claude, sécurité, validation, coûts, traçage
+src/rules/         ce qui se calcule sans IA (requêtes SQL, règles métier)
+src/store/         SQLite : observations, analyses, états, historique
+src/web/           rendu de la page, session, CSRF, limites de débit
+templates/ static/ gabarit HTML, script et feuille de style compilée
+tests/             50 tests
+```
+
+Les dépendances vont dans un seul sens : `store` ne dépend de rien, `sources` et `rules` s'appuient sur `store`, `ai` sur `sources`, et `web` assemble le tout.
 
 ## Choix
 

@@ -26,7 +26,7 @@ EXT_TO_MEDIA = {
 }
 
 
-_CACHE_PATH = Path(__file__).resolve().parent.parent / "output" / "vision_cache.json"
+_CACHE_PATH = Path(__file__).resolve().parents[2] / "output" / "vision_cache.json"
 
 
 def _cache_load() -> dict:

@@ -24,14 +24,15 @@ from fastapi.staticfiles import StaticFiles
 load_dotenv()
 
 from src.logging_setup import setup_logging
-from src.ingestion import list_files
-from src.normalization import normalize_all
-from src.render import render_dashboard
-from src.db import init_db, enrich_items_with_status, mark_done, reopen, log_action, item_hash, transition
-from src.mail_draft import generate_draft
-from src.auth import is_auth_enabled, verify_password, create_session, verify_session
-from src.rate_limit import default_limiter, write_limiter
-from src.csrf import new_token as new_csrf_token, CSRF_COOKIE_NAME
+from src.sources.ingestion import list_files
+from src.sources.normalization import normalize_all
+from src.web.render import render_dashboard
+from src.rules.queries import prepare_items, state_from_steps
+from src.store.db import init_db, mark_done, reopen, log_action, item_hash, transition
+from src.ai.mail_draft import generate_draft
+from src.web.auth import is_auth_enabled, verify_password, create_session, verify_session
+from src.web.rate_limit import default_limiter, write_limiter
+from src.web.csrf import new_token as new_csrf_token, CSRF_COOKIE_NAME
 
 
 logger = setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -194,7 +195,7 @@ def _state_key() -> tuple:
 def _view(return_context: bool = False):
     analysis = _load_cached_analysis()
     obs_index = _load_observations_index()
-    items = enrich_items_with_status(analysis.get("items", []))
+    items = prepare_items(analysis.get("items", []))
     return render_dashboard(
         analysis_result={**analysis, "items": items},
         observations_index=obs_index,
@@ -234,13 +235,13 @@ async def api_item_sources(item_hash_val: str, request: Request, _=Depends(_requ
     from jinja2 import Environment, FileSystemLoader, select_autoescape
     analysis = _load_cached_analysis()
     obs_index = _load_observations_index()
-    item = next((i for i in enrich_items_with_status(analysis.get("items", [])) if i["item_hash"] == item_hash_val), None)
+    item = next((i for i in prepare_items(analysis.get("items", [])) if i["item_hash"] == item_hash_val), None)
     if item is None:
         raise HTTPException(status_code=404, detail="Tache inconnue")
     item["source_details"] = [
         obs_index.get(sid, {"source_file": sid, "source_type": "inconnu", "text": ""}) for sid in item.get("source_ids", [])
     ]
-    from src.render import source_view
+    from src.web.render import source_view
     item["sources_view"] = [source_view(o, item) for o in item["source_details"]]
     env = Environment(loader=FileSystemLoader(str(PROJECT_ROOT / "templates")), autoescape=select_autoescape(["html"]))
     return HTMLResponse(env.get_template("_sources.html").render(item=item))
@@ -292,7 +293,7 @@ async def api_draft_mail(item_hash_val: str, request: Request, _=Depends(_requir
         logger.error(f"Erreur draft mail : {e}")
         raise HTTPException(status_code=500, detail=f"Erreur generation : {e}")
 
-    from src.db import add_relance
+    from src.store.db import add_relance
     relance_id = add_relance(
         item_hash_val, draft.get("to", "") or body.get("to", ""), draft.get("subject", ""),
         draft.get("body", ""), actor=_current_user(request),
@@ -310,7 +311,7 @@ async def api_relance(request: Request, _=Depends(_require_session)):
     to, text = str(body.get("to", "")).strip()[:120], str(body.get("body", "")).strip()[:2000]
     if not to or not text:
         raise HTTPException(status_code=400, detail="Destinataire et message requis")
-    from src.db import add_relance
+    from src.store.db import add_relance
     item_hash_val = str(body.get("item_hash", ""))[:64]
     relance_id = add_relance(item_hash_val, to, str(body.get("subject", ""))[:200], text, actor=_current_user(request))
     log_action("relance_preparee", item_hash_val, {"relance_id": relance_id, "to": to}, actor=_current_user(request))
@@ -370,7 +371,7 @@ async def serve_media(filename: str, request: Request, _=Depends(_require_sessio
 async def api_history(request: Request, limit: int = 50, _=Depends(_require_session)):
     """Journal d'audit : qui a fait quoi, quand (depuis action_log)."""
     default_limiter.check(request)
-    from src.db import get_action_log
+    from src.store.db import get_action_log
     try:
         rows = get_action_log(limit=limit)
     except Exception:
@@ -435,9 +436,14 @@ async def api_item_step(
     write_limiter.check(request)
     if step_index < 0 or step_index > 50:
         raise HTTPException(status_code=400, detail="Index invalide")
-    from src.db import set_step
+    from src.store.db import set_step
     set_step(item_hash_val, step_index, bool(payload.get("done")), actor=_current_user(request))
-    return {"ok": True, "step": step_index, "done": bool(payload.get("done"))}
+    # L'etat de la tache suit ses sous-taches : le Kanban reste aligne sur les cases cochees.
+    item = next((i for i in prepare_items(_load_cached_analysis().get("items", [])) if i["item_hash"] == item_hash_val), None)
+    new_state = state_from_steps(item["state"], item["steps_done"], len(item["steps"])) if item else None
+    if new_state:
+        transition(item_hash_val, item["title"], item["category"], new_state, actor=_current_user(request))
+    return {"ok": True, "step": step_index, "done": bool(payload.get("done")), "state": new_state or (item or {}).get("state")}
 
 
 @app.post("/api/items/{item_hash_val}/recategorize", tags=["Dashboard"])
@@ -453,7 +459,7 @@ async def api_item_recategorize(
     new = (payload.get("to") or "").strip()
     if new not in {"urgent", "action_jour", "suivi", "info"}:
         raise HTTPException(status_code=400, detail="Categorie invalide")
-    from src.db import set_category_override
+    from src.store.db import set_category_override
     set_category_override(item_hash_val, new, actor=_current_user(request))
     log_action(
         action="recategorize",

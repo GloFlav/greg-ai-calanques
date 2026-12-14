@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from .db import DEFAULT_DB_PATH, init_db
+from src.store.db import DEFAULT_DB_PATH, enrich_items_with_status, init_db
 
 
 def pending_requests(since_iso: str, db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
@@ -408,3 +408,24 @@ def apply_security_rules(items: list[dict], db_path: Path = DEFAULT_DB_PATH) -> 
         code_task["ai_steps"] = steps
         code_task["security_rules_applied"] = True
     return items
+
+
+def prepare_items(items: list[dict], db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Taches pretes a afficher : regles de securite appliquees, puis etats et corrections lus en base."""
+    try:
+        apply_security_rules(items, db_path)
+    except sqlite3.Error:
+        pass  # les regles completent l'analyse, elles ne doivent jamais empecher l'affichage
+    return enrich_items_with_status(items, db_path)
+
+
+def state_from_steps(state: str, done: int, total: int) -> str | None:
+    """Etat qu'une tache doit prendre d'apres ses sous-taches cochees ; None si rien ne change.
+
+    Aucune cochee -> a traiter ; quelques-unes -> en cours ; toutes -> finie, en revue.
+    Une tache close a la main n'est jamais rouverte par une case.
+    """
+    if total == 0 or state in {"done", "snoozed"}:
+        return None
+    target = "pending_validation" if done == total else ("doing" if done else "open")
+    return target if target != state else None

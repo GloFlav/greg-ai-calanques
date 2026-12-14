@@ -21,18 +21,19 @@ from dataclasses import asdict
 
 from dotenv import load_dotenv
 
-from src.ingestion import (
+from src.sources.ingestion import (
     extract_zip,
     extract_nested_zips,
     list_files,
     summarize_inventory,
     filter_files_by_filename_date,
 )
-from src.normalization import normalize_all, save_observations_json, filter_recent
-from src.render import render_dashboard
-from src.db import init_db, enrich_items_with_status
+from src.sources.normalization import normalize_all, save_observations_json, filter_recent
+from src.rules.queries import lexicon, prepare_items
+from src.web.render import render_dashboard
+from src.store.db import init_db
 from src.logging_setup import setup_logging
-from src.cost import CostTracker
+from src.ai.cost import CostTracker
 
 
 def main():
@@ -165,13 +166,13 @@ def main():
     save_observations_json(observations, args.observations_out)
 
     # Etape 3c : historique. Les observations sont en base ; on sait lesquelles sont nouvelles.
-    from src.db import (
+    from src.store.db import (
         known_observation_ids, start_run, finish_run, store_observations, record_task_history, item_hash,
     )
-    from src.normalization import _parse_any_timestamp
+    from src.sources.normalization import _parse_any_timestamp
     known_ids = known_observation_ids()
     new_obs = [o for o in observations if o.obs_id not in known_ids]
-    from src.queries import is_small_talk
+    from src.rules.queries import is_small_talk
     chatter = [o for o in new_obs if o.source_type == "whatsapp" and is_small_talk(o.text)]
     substantive_new = [o for o in new_obs if o not in chatter]
     previous = None
@@ -201,19 +202,19 @@ def main():
     # Chaine de fallback : Anthropic SDK + Sonnet 5.5 (primaire)
     #                  -> LangChain + Haiku 5.5 (fallback moins cher / plus rapide)
     #                  -> mock dynamique a base de regles (ultime)
-    from src.mock_analysis import build_mock_items
+    from src.ai.mock_analysis import build_mock_items
 
     if reuse:
         logger.info("Rien de nouveau depuis la derniere analyse : resultat reutilise, aucun appel IA.")
         analysis_result = previous
         analysis_result.pop("usage", None)
     elif mode == "incrementale":
-        from src.analysis import analyze
+        from src.ai.analysis import analyze
         logger.info(f"Analyse incrementale : l'IA recoit {len(substantive_new)} nouvelle(s) observation(s) et {len(previous['items'])} taches existantes.")
         analysis_result = analyze(
             substantive_new, cost_tracker=cost_tracker, as_of=args.as_of,
             previous_tasks=previous["items"], extra_known_ids=known_ids,
-            known_lexicon=[{"kind": e["kind"], "value": e["value"]} for e in __import__("src.queries", fromlist=["lexicon"]).lexicon()],
+            known_lexicon=[{"kind": e["kind"], "value": e["value"]} for e in lexicon()],
         )
         for key in ("window", "cross_check_report"):
             analysis_result.setdefault(key, previous.get(key))
@@ -233,8 +234,8 @@ def main():
         logger.info("Mode MOCK DYNAMIQUE : regles keywords sur les observations reelles.")
         analysis_result = build_mock_items(observations, pivot=since_dt)
     else:
-        from src.analysis import analyze
-        from src.analysis_langchain import analyze_fallback
+        from src.ai.analysis import analyze
+        from src.ai.analysis_langchain import analyze_fallback
         logger.info("Analyse IA via Claude Sonnet 5.5 (Anthropic SDK direct)...")
         try:
             analysis_result = analyze(observations, cost_tracker=cost_tracker, as_of=args.as_of)
@@ -259,12 +260,12 @@ def main():
     # Etape 4b : cross-check code-side (double bookings, etc.)
     # Insertion systematique en tete : la detection code est deterministe, elle prime.
     try:
-        from src.cross_check import detect_double_bookings
+        from src.rules.cross_check import detect_double_bookings
         planning_csvs = [f for f in files if f.kind == "data" and "reservation" in f.path.name.lower()]
         if planning_csvs:
             conflicts = detect_double_bookings(planning_csvs[0].path)
             if conflicts:
-                from src.cross_check import merge_booking_conflicts
+                from src.rules.cross_check import merge_booking_conflicts
                 analysis_result["items"] = merge_booking_conflicts(
                     analysis_result.get("items", []), conflicts
                 )
@@ -286,7 +287,7 @@ def main():
         [{**asdict(o), "ts": (lambda d: d.isoformat() if d else None)(_parse_any_timestamp(o.timestamp))} for o in observations],
         run_id,
     )
-    from src.queries import learn
+    from src.rules.queries import learn
     learned = learn(analysis_result.pop("lexicon", None) or [], run_id)
     if learned:
         logger.info(f"Lexique : {learned} entree(s) apprise(s) (noms, logements, expressions)")
@@ -302,7 +303,7 @@ def main():
     analysis_result["window"] = window_info or analysis_result.get("window", {})
     analysis_result["as_of"] = args.as_of or datetime.now().isoformat(timespec="minutes")
     try:
-        from src.cross_check import day_schedule
+        from src.rules.cross_check import day_schedule
         planning = [f for f in files if f.kind == "data" and "reservation" in f.path.name.lower()]
         if planning:
             analysis_result["day"] = day_schedule(
@@ -317,7 +318,7 @@ def main():
 
     # Etape 5 : enrichissement avec statut DB (fait/en cours)
     init_db()
-    items = enrich_items_with_status(analysis_result.get("items", []))
+    items = prepare_items(analysis_result.get("items", []))
     analysis_result["items"] = items
 
     # Etape 6 : rendu

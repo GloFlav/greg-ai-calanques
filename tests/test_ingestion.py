@@ -1,7 +1,7 @@
 """Tests ingestion : classification des types + parse WhatsApp."""
 
 from pathlib import Path
-from src.ingestion import kind_of, parse_whatsapp_chat, summarize_inventory, RawFile
+from src.sources.ingestion import kind_of, parse_whatsapp_chat, summarize_inventory, RawFile
 from datetime import datetime
 
 
@@ -53,7 +53,7 @@ def test_summarize_inventory():
 
 
 def test_messages_en_double_dedoublonnes_et_identifiants_stables():
-    from src.normalization import Observation, _dedupe_messages, _stable_ids
+    from src.sources.normalization import Observation, _dedupe_messages, _stable_ids
     def obs(file, text):
         return Observation("wa-1-0", file, "whatsapp", "09/12/2026 14:06", "Sabrina Benali", None, text)
     a = _stable_ids(_dedupe_messages([obs("Karim/_chat.txt", "Karim tu as vu pour Volta ?"),

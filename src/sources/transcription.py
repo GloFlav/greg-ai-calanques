@@ -13,7 +13,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-from .db import DEFAULT_DB_PATH, init_db
+from src.store.db import DEFAULT_DB_PATH, init_db
 
 logger = logging.getLogger("greg.transcription")
 

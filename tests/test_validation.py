@@ -1,6 +1,6 @@
 """Tests de validation outputs Claude : filter hallucinations + bounds."""
 
-from src.validation import validate_item, validate_analysis
+from src.ai.validation import validate_item, validate_analysis
 
 
 KNOWN_SOURCES = {"wa-1", "wa-2", "pdf-3", "mail-4"}
@@ -100,7 +100,7 @@ def test_validate_analysis_filters_and_caps():
 
 
 def test_sous_taches_structurees_conservees_et_bornees():
-    from src.validation import validate_item
+    from src.ai.validation import validate_item
     item = {
         "title": "Volta", "category": "action_jour", "urgency_score": 60, "source_ids": ["a"],
         "steps": [{"owner": "Thomas", "action": "Appelle Volta pour confirmer le titulaire."}] * 9 + [{"owner": "x"}],
@@ -113,14 +113,14 @@ def test_sous_taches_structurees_conservees_et_bornees():
 
 
 def test_code_d_acces_masque():
-    from src.validation import mask_access_codes
+    from src.ai.validation import mask_access_codes
     assert "1907B" not in mask_access_codes("Local : changer le code 1907B diffusé dans le groupe")
     assert mask_access_codes("Devis n° 2026-1187 de 180 € HT") == "Devis n° 2026-1187 de 180 € HT"
     assert mask_access_codes("Réservation R2734 le 13/12") == "Réservation R2734 le 13/12"
 
 
 def test_code_masque_apres_deux_points():
-    from src.validation import mask_access_codes
+    from src.ai.validation import mask_access_codes
     out = mask_access_codes("je viens de donner le code du local à Lucas : 1907B. Pense à le changer")
     assert "1907B" not in out and "[code masqué]" in out
     assert mask_access_codes("il manque le nouveau code wifi, arrivée à 16h30") == "il manque le nouveau code wifi, arrivée à 16h30"

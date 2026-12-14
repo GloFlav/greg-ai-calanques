@@ -16,7 +16,7 @@ import re
 from datetime import datetime
 from typing import Iterable
 
-from .normalization import Observation
+from src.sources.normalization import Observation
 
 
 URGENT_KEYWORDS = [

@@ -527,7 +527,7 @@
       <thead class="bg-ink-50 border-b border-ink-200"><tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider"><th class="px-4 py-2">Nom</th><th class="px-4 py-2">Charge</th><th class="px-4 py-2">Réponses</th><th class="px-4 py-2">Absences annoncées</th></tr></thead>
       <tbody class="divide-y divide-ink-100">
       {% for m in history.team %}
-        <tr class="member-row cursor-pointer hover:bg-ink-50" onclick="this.nextElementSibling.classList.toggle('hidden'); this.classList.toggle('opened')" title="Voir le détail">
+        <tr class="member-row cursor-pointer hover:bg-ink-50" data-member="{{ m.first }}" onclick="this.nextElementSibling.classList.toggle('hidden'); this.classList.toggle('opened')" title="Voir le détail">
           <td class="px-4 py-2 font-medium"><span class="chev">&rsaquo;</span> {{ m.name }}</td>
           <td class="px-4 py-2 tabular-nums">{{ m.tasks|length }} tâche{% if m.tasks|length > 1 %}s{% endif %}</td>
           <td class="px-4 py-2">{% if m.pending %}<span class="text-xs font-semibold text-action-700">{{ m.pending|length }} demande{% if m.pending|length > 1 %}s{% endif %} sans réponse</span>{% else %}<span class="text-ink-400 text-xs">à jour</span>{% endif %}</td>

@@ -7,17 +7,17 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 
 
-_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+_STATIC_DIR = Path(__file__).resolve().parents[2] / "static"
 _FAVICON_CACHE: dict[str, str] = {}
 
 
-from .validation import mask_access_codes
+from src.ai.validation import mask_access_codes
 
 
 def source_view(obs: dict, item: dict | None = None) -> dict:
     """Met une source en forme pour l'affichage : auteur, date lisible, texte utile, sans bruit technique."""
     import re
-    from .normalization import _parse_any_timestamp
+    from src.sources.normalization import _parse_any_timestamp
 
     kind = obs.get("source_type") or "inconnu"
     dt = _parse_any_timestamp(obs.get("timestamp"))
@@ -181,22 +181,22 @@ def render_dashboard(
     history = {}
     history_done = []
     try:
-        from .db import get_history
-        from .queries import pending_requests
+        from src.store.db import get_history
+        from src.rules.queries import pending_requests
         since = (analysis_result.get("window") or {}).get("since")
         if since:
             pending = pending_requests(since)
-            from .queries import done_reports
+            from src.rules.queries import done_reports
             history_done = done_reports(since)
             # Une declaration de l'equipe est "finie, en revue" tant que Sabrina ne l'a pas validee.
-            from .db import get_status
+            from src.store.db import get_status
             states = get_status([d["obs_id"] for d in history_done])
             for d in history_done:
                 d["state"] = (states.get(d["obs_id"]) or {}).get("state") or "pending_validation"
                 if d["state"] not in {"pending_validation", "done"}:
                     d["state"] = "pending_validation"
         history = get_history()
-        from .queries import lexicon, team
+        from src.rules.queries import lexicon, team
         history["lexicon"] = lexicon()
         history["team"] = team()
     except Exception:
@@ -246,7 +246,7 @@ def render_dashboard(
     security_report = analysis_result.get("security_report") or {}
     cross_check = analysis_result.get("cross_check_report") or {}
     try:
-        from .queries import exposed_codes
+        from src.rules.queries import exposed_codes
         codes = exposed_codes()
     except Exception:
         codes = []
