@@ -125,6 +125,11 @@ gcloud builds submit --config cloudbuild.yaml
 
 Service déployé sur Cloud Run europe-west1, min-instances 0, max 5, concurrency 20, non-root user `greg`.
 
+## Documentation complémentaire
+
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — chaque module, son rôle, ses I/O, le flux de données
+- [`ROADMAP.md`](./ROADMAP.md) — V1 livré, V2 prochaines étapes, V3 vision
+
 ## Tests
 
 ```bash
