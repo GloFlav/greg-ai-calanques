@@ -145,8 +145,8 @@ def booking_conflicts_as_items(conflicts: list[BookingConflict]) -> list[dict]:
                 "Détecté automatiquement par le code (check CSV planning)."
             ),
             "action_needed": (
-                f"Sabrina : contacter l'un des deux clients aujourd'hui pour relocaliser. "
-                f"Vérifier le channel manager (Airbnb/Booking/Direct). Priorité au client Direct."
+                "Sabrina : contacter l'un des deux clients aujourd'hui pour relocaliser. "
+                "Vérifier le channel manager (Airbnb/Booking/Direct). Priorité au client Direct."
             ),
             "logement": c.logement,
             "assignee": "Sabrina Benali",

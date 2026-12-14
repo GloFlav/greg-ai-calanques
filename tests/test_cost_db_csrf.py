@@ -1,7 +1,6 @@
 """Tests cost tracker + DB + CSRF."""
 
 import pytest
-from pathlib import Path
 
 from src.cost import anthropic_cost, whisper_cost, CostTracker
 from src.db import item_hash, mark_done, reopen, get_status, enrich_items_with_status, init_db
@@ -35,7 +34,7 @@ def test_cost_whisper():
 def test_cost_tracker():
     t = CostTracker()
     t.record("anthropic", 0.05)
-    t.record("groq", 0.001)
+    t.record("vision", 0.001)
     t.record("anthropic", 0.03)
     s = t.summary()
     assert s["calls"] == 3

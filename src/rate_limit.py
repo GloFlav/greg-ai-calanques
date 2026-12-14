@@ -37,4 +37,3 @@ class RateLimiter:
 
 default_limiter = RateLimiter(max_requests=60, window_seconds=60)
 write_limiter = RateLimiter(max_requests=20, window_seconds=60)
-webhook_limiter = RateLimiter(max_requests=120, window_seconds=60)

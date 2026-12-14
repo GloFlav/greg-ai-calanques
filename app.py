@@ -13,13 +13,11 @@ Env :
 
 import os
 import json
-import logging
 from pathlib import Path
 from dataclasses import asdict
-from typing import Any
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Response, Form, HTTPException, Depends, status
+from fastapi import FastAPI, Request, Form, HTTPException, Depends, status
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -32,11 +30,8 @@ from src.render import render_dashboard
 from src.db import init_db, enrich_items_with_status, mark_done, reopen, log_action, item_hash, transition
 from src.mail_draft import generate_draft
 from src.auth import is_auth_enabled, verify_password, create_session, verify_session
-from src.rate_limit import default_limiter, write_limiter, webhook_limiter
-from src.csrf import new_token as new_csrf_token, verify as verify_csrf, CSRF_COOKIE_NAME
-from src.whatsapp_webhook import (
-    verify_challenge, verify_signature, parse_meta_payload, persist_messages,
-)
+from src.rate_limit import default_limiter, write_limiter
+from src.csrf import new_token as new_csrf_token, CSRF_COOKIE_NAME
 
 
 logger = setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -224,7 +219,7 @@ async def api_dashboard(request: Request, _=Depends(_require_session)):
     """Toutes les donnees de la page en JSON : c'est le contrat entre le back et un front separe."""
     default_limiter.check(request)
     ctx = _view(return_context=True)
-    for heavy in ("app_css", "app_js", "favicon_ico", "favicon_32", "apple_icon", "forecast", "perspective", "connectors"):
+    for heavy in ("app_css", "app_js", "favicon_ico", "favicon_32", "apple_icon"):
         ctx.pop(heavy, None)
     for section in ctx.get("sections", []):
         for item in section["rows"]:
@@ -494,41 +489,6 @@ async def api_item_flag_ai(
 
 
 # ============ WEBHOOK WHATSAPP (format Meta Cloud API) ============
-
-
-@app.get("/webhook/whatsapp", tags=["WhatsApp"])
-async def whatsapp_verify(request: Request):
-    """Verification initiale GET que Meta envoie pour valider l'endpoint."""
-    mode = request.query_params.get("hub.mode")
-    token = request.query_params.get("hub.verify_token")
-    challenge = request.query_params.get("hub.challenge")
-    result = verify_challenge(mode, token, challenge)
-    if result is None:
-        raise HTTPException(status_code=403, detail="Verification refusee")
-    return int(result) if result.isdigit() else result
-
-
-@app.post("/webhook/whatsapp", tags=["WhatsApp"])
-async def whatsapp_incoming(request: Request):
-    """Recoit les messages entrants au format Meta Cloud API.
-
-    Verifie la signature HMAC X-Hub-Signature-256 si META_APP_SECRET est defini.
-    Rate limite a 120 req/min par IP (Meta a des rafales).
-    """
-    webhook_limiter.check(request)
-    raw = await request.body()
-    signature = request.headers.get("x-hub-signature-256")
-    if not verify_signature(raw, signature):
-        logger.warning(f"Signature webhook WhatsApp invalide depuis {request.client.host if request.client else '?'}")
-        raise HTTPException(status_code=401, detail="Signature invalide")
-    try:
-        payload = json.loads(raw)
-    except json.JSONDecodeError:
-        raise HTTPException(status_code=400, detail="JSON invalide")
-    messages = parse_meta_payload(payload)
-    if messages:
-        persist_messages(messages)
-    return {"received": len(messages)}
 
 
 if __name__ == "__main__":

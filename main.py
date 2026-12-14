@@ -9,7 +9,6 @@ Fallback automatique : si ANTHROPIC_API_KEY absente, bascule vers mode mock
 
 Variables d'environnement (chargees depuis .env si present) :
     ANTHROPIC_API_KEY   (requise pour analyse IA, sinon mode mock)
-    GROQ_API_KEY        (requise pour transcription audio, sinon audio skippes)
 """
 
 from pathlib import Path
@@ -18,7 +17,6 @@ import argparse
 import json
 import os
 import sys
-import logging
 from dataclasses import asdict
 
 from dotenv import load_dotenv
@@ -261,7 +259,7 @@ def main():
     # Etape 4b : cross-check code-side (double bookings, etc.)
     # Insertion systematique en tete : la detection code est deterministe, elle prime.
     try:
-        from src.cross_check import detect_double_bookings, booking_conflicts_as_items
+        from src.cross_check import detect_double_bookings
         planning_csvs = [f for f in files if f.kind == "data" and "reservation" in f.path.name.lower()]
         if planning_csvs:
             conflicts = detect_double_bookings(planning_csvs[0].path)

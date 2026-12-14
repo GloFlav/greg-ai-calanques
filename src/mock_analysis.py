@@ -13,11 +13,10 @@ reproductible pour le test en moins d'une seconde, avec de vraies observations.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict
 from datetime import datetime
 from typing import Iterable
 
-from .normalization import Observation, _parse_any_timestamp
+from .normalization import Observation
 
 
 URGENT_KEYWORDS = [

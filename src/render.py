@@ -5,8 +5,6 @@ from pathlib import Path
 from datetime import datetime
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from .forecast import compute_forecast, compute_perspective
-from .mcp_connectors import connector_summary
 
 
 _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -239,11 +237,6 @@ def render_dashboard(
         item["in_window"] = item["recent_sources"] > 0 or not srcs
         # Date du dernier message lie a la tache : sert au filtre de periode (tout, 48 h, intervalle).
         item["last_date"] = max((str(o.get("timestamp") or "")[:10] for o in srcs), default="")
-    # Donnees de demonstration (meteo, PMS, connecteurs) volontairement non affichees :
-    # la page ne montre que ce qui vient de l'export.
-    forecast = None
-    perspective = None
-    connectors = None
     resolved_items = [i for i in items if i.get("resolved")]
     deadlines = sorted(
         [i for i in items if i.get("deadline") and not i.get("resolved")],
@@ -298,9 +291,6 @@ def render_dashboard(
         sections=sections,
         total_items=len(items),
         generated_at=_format_as_of(analysis_result.get("as_of")),
-        forecast=forecast,
-        perspective=perspective,
-        connectors=connectors,
         security_report=security_report,
         cross_check=cross_check,
         day=analysis_result.get("day") or {},

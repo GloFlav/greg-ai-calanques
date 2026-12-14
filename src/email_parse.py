@@ -3,7 +3,6 @@
 from pathlib import Path
 from email import policy
 from email.parser import BytesParser
-from email.message import Message
 from email.utils import parsedate_to_datetime
 import mailbox
 

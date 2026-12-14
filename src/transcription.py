@@ -2,8 +2,7 @@
 
 Moteur : faster-whisper (Whisper execute sur la machine, sans cle ni service externe).
 Chaque transcription est enregistree en base par empreinte du fichier : un vocal deja
-transcrit n'est jamais refait. Groq n'est qu'un repli, si une cle est fournie et que le
-moteur local est absent.
+transcrit n'est jamais refait.
 """
 
 from __future__ import annotations
@@ -66,19 +65,8 @@ def _local_transcribe(audio_path: Path) -> tuple[str, str, float, str]:
     return text, info.language, float(info.duration), f"faster-whisper:{name}"
 
 
-def _groq_transcribe(audio_path: Path) -> tuple[str, str, float, str]:
-    from groq import Groq
-
-    with open(audio_path, "rb") as f:
-        response = Groq().audio.transcriptions.create(
-            file=(audio_path.name, f.read()), model="whisper-large-v3-turbo", response_format="text",
-        )
-    text = response.strip() if isinstance(response, str) else getattr(response, "text", "").strip()
-    return text, "", 0.0, "groq:whisper-large-v3-turbo"
-
-
 def transcribe_audio(audio_path: str | Path, db_path: Path = DEFAULT_DB_PATH) -> str:
-    """Transcrit un vocal. Lit d'abord l'historique ; sinon moteur local, puis repli Groq."""
+    """Transcrit un vocal. Lit d'abord l'historique ; sinon moteur local."""
     audio_path = Path(audio_path)
     if not audio_path.exists():
         return ""
@@ -91,12 +79,7 @@ def transcribe_audio(audio_path: str | Path, db_path: Path = DEFAULT_DB_PATH) ->
         try:
             text, lang, duration, engine = _local_transcribe(audio_path)
         except ImportError:
-            if not os.getenv("GROQ_API_KEY"):
-                return "[VOCAL NON TRANSCRIT : installer faster-whisper (pip install faster-whisper)]"
-            try:
-                text, lang, duration, engine = _groq_transcribe(audio_path)
-            except Exception as e:
-                return f"[TRANSCRIPTION ERROR: {e}]"
+            return "[VOCAL NON TRANSCRIT : installer faster-whisper (pip install faster-whisper)]"
         except Exception as e:
             return f"[TRANSCRIPTION ERROR: {e}]"
         if not text:
