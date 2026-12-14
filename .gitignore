@@ -12,4 +12,5 @@ test_data/vrai_export/
 .idea/
 .git_backup/
 GUIDE_JOUR_J.md
+PLAN.md
 .github/workflows/
