@@ -166,7 +166,29 @@ def test_expression_apprise_reutilisee_sans_ia(tmp_path, monkeypatch):
     db = tmp_path / "t.db"
     monkeypatch.setattr(q, "DEFAULT_DB_PATH", db)
     monkeypatch.setattr(q, "learned_expressions", lambda db_path=db: [(e["kind"], e["value"]) for e in q.lexicon(db) if e["kind"].startswith("expression_")])
-    assert q.classify_reply("Goudes 12 installés") is None
-    assert q.learn([{"kind": "expression_fait", "value": "Installés"}, {"kind": "inconnu", "value": "x"}], 1, db) == 1
-    assert q.classify_reply("Goudes 12 installés") == "fait"
-    assert q.learn([{"kind": "expression_fait", "value": "installés"}], 2, db) == 0
+    assert q.classify_reply("Goudes 12 plié") is None
+    assert q.learn([{"kind": "expression_fait", "value": "Plié"}, {"kind": "inconnu", "value": "x"}], 1, db) == 1
+    assert q.classify_reply("Goudes 12 plié") == "fait"
+    assert q.learn([{"kind": "expression_fait", "value": "plié"}], 2, db) == 0
+
+
+def test_declarations_de_fin_reconnues():
+    from src.queries import classify_reply
+    for texte in ["Castellane : clés récupérées, ils sont installés", "Endoume : voyageurs arrivés, tout ok",
+                  "Prado terminé", "Vieux-Port ok", "T3 Paradis c'est bon ✅"]:
+        assert classify_reply(texte) == "fait", texte
+    assert classify_reply("ok") == "bien_recu"
+    assert classify_reply("ok pour 12h si pas d'arrivée le jour même") != "fait"
+
+
+def test_negations_et_questions_ne_sont_jamais_classees_fait(tmp_path):
+    import src.queries as q
+    for texte in ["pas encore fait", "c'est pas fini", "pas reçu les serviettes", "not done yet", "c'est fait ?"]:
+        assert q.classify_reply(texte) is None, texte
+    db = tmp_path / "t.db"
+    refuses = [{"kind": "expression_fait", "value": "c'est fait ?"}, {"kind": "expression_fait", "value": "pas fait"},
+               {"kind": "expression_fait", "value": "ok"}, {"kind": "expression_fait", "value": "x" * 40},
+               {"kind": "expression_fait", "value": "juliet is done"}, {"kind": "expression_fait", "value": "chambre 12"}]
+    assert q.learn(refuses, 1, db) == 0
+    assert q.learn([{"kind": "expression_fait", "value": "plié"}], 1, db) == 1
+    assert q.learn([{"kind": "expression_en_cours", "value": "plié"}], 1, db) == 0

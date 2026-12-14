@@ -58,7 +58,7 @@ def _local_transcribe(audio_path: Path) -> tuple[str, str, float, str]:
     global _model
     from faster_whisper import WhisperModel
 
-    name = os.getenv("WHISPER_MODEL", "base")
+    name = os.getenv("WHISPER_MODEL", "small")
     if _model is None:
         _model = WhisperModel(name, device="cpu", compute_type="int8")
     segments, info = _model.transcribe(_decode(audio_path), vad_filter=True)

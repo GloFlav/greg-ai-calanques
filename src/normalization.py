@@ -263,9 +263,11 @@ def _stable_ids(observations: list[Observation]) -> list[Observation]:
     import hashlib
     counts: dict[str, int] = {}
     for o in observations:
-        digest = hashlib.sha1(
-            f"{o.source_file}|{o.timestamp}|{o.sender}|{o.text}".encode("utf-8")
-        ).hexdigest()[:8]
+        # Photo ou vocal : l'identifiant vient du fichier, pas de sa description. Une meilleure
+        # transcription ne doit pas faire passer le vocal pour un nouveau message.
+        basis = (f"{o.source_file}|{o.timestamp}" if o.source_type in {"audio", "image"}
+                 else f"{o.source_file}|{o.timestamp}|{o.sender}|{o.text}")
+        digest = hashlib.sha1(basis.encode("utf-8")).hexdigest()[:8]
         n = counts.get(digest, 0)
         counts[digest] = n + 1
         prefix = o.obs_id.split("-")[0]

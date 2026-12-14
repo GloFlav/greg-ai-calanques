@@ -101,12 +101,16 @@ _REPLY_RULES = [
     ("indisponible", re.compile(r"\b(je (ne )?peux pas|j'peux pas|pas dispo|indisponible|(?:suis|est|encore|trop)\s+(?:encore\s+)?occup[ée]e?|d[ée]bord[ée]e?|"
                                 r"pas le temps|je suis off|en cong[ée]s?|can'?t|busy)\b", re.I)),
     ("fait", re.compile(r"(\b(done|fait|faite|fini|finie|termin[ée]e?|r[ée]gl[ée]e?|c'est bon|c bon|"
-                        r"r[ée]cup[ée]r[ée]e?s?|envoy[ée]e?|pay[ée]e?)\b|✅)", re.I)),
+                        r"r[ée]cup[ée]r[ée]e?s?|envoy[ée]e?|pay[ée]e?|install[ée]e?s?|revenu|tout ok)\b|✅|\S\s+ok\W*$)", re.I)),
     ("en_cours", re.compile(r"\b(en cours|je m'en occupe|je m en occupe|je g[èe]re|j'y vais|j y vais|"
                             r"je regarde|on it|je fais [çc]a|je le fais)\b", re.I)),
     ("bien_recu", re.compile(r"(\b(ok|okay|d'?accord|dacodac|dac|[çc]a marche|bien re[çc]u|not[ée]|entendu|"
                              r"pas de souci|fais voir|fait voir|donne|vu)\b|👍)", re.I)),
 ]
+
+_NEGATED = re.compile(
+    r"\b(pas|plus|jamais|rien|aucun|not|n't)\b(\s+\w+){0,2}\s+"
+    r"(fait|faite|fini|finie|termin|r[ée]gl|pay|re[çc]u|install|r[ée]cup|done|bon|ok)", re.I)
 
 REPLY_LABELS = {"fait": "fait", "en_cours": "en cours", "indisponible": "indisponible", "bien_recu": "bien reçu"}
 
@@ -120,6 +124,8 @@ def classify_reply(text: str) -> str | None:
     text = (text or "").strip()
     if not text or len(text) > 90 or "?" in text:
         return None
+    if _NEGATED.search(text):
+        return None  # "pas encore fait", "pas fini" : surtout pas "fait" ; le message part a l'analyse
     for label, pattern in _REPLY_RULES:
         if pattern.search(text):
             return label
@@ -146,6 +152,37 @@ CREATE TABLE IF NOT EXISTS lexicon (
 """
 
 
+def _clean_expression(value: str) -> str:
+    """Minuscules, sans emoji ni ponctuation de fin."""
+    return re.sub(r"[^\w\s'’-]", "", (value or "").lower()).strip()
+
+
+def _expression_ok(value: str) -> bool:
+    """Garde-fous contre les malentendus : une expression apprise doit etre courte et generique.
+
+    Refuse : question, negation, plus de deux mots (souvent une phrase avec un nom propre),
+    chiffres, et mots seuls trop ambigus ("ok", "oui").
+    """
+    if not (3 <= len(value) <= 30) or "?" in value or re.search(r"\d", value):
+        return False
+    if _NEGATED.search(value) or re.search(r"\b(pas|non|ne|jamais|not)\b", value):
+        return False
+    return len(value.split()) <= 2 and value not in {"oui", "non", "yes", "merci"}
+
+
+def prune_lexicon(db_path: Path = DEFAULT_DB_PATH) -> int:
+    """Retire du lexique les expressions qui ne passent plus les garde-fous."""
+    conn = _lexicon_conn(db_path)
+    try:
+        rows = conn.execute("SELECT kind, value FROM lexicon WHERE kind LIKE 'expression_%'").fetchall()
+        bad = [(k, v) for k, v in rows if not _expression_ok(_clean_expression(v)) or _clean_expression(v) != v]
+        conn.executemany("DELETE FROM lexicon WHERE kind = ? AND value = ?", bad)
+        conn.commit()
+        return len(bad)
+    finally:
+        conn.close()
+
+
 def _lexicon_conn(db_path: Path) -> sqlite3.Connection:
     init_db(db_path)
     conn = sqlite3.connect(str(db_path))
@@ -168,7 +205,16 @@ def learn(entries: list[dict], run_id: int | None = None, db_path: Path = DEFAUL
             if kind not in _LEXICON_KINDS or not (2 <= len(value) <= 60):
                 continue
             if kind.startswith("expression_"):
-                value = value.lower()
+                if "?" in value:
+                    continue  # une question n'est jamais une expression de fin de tache
+                value = _clean_expression(value)
+                if not _expression_ok(value):
+                    continue
+                other = conn.execute(
+                    "SELECT 1 FROM lexicon WHERE value = ? AND kind != ? AND kind LIKE 'expression_%'", (value, kind)
+                ).fetchone()
+                if other:
+                    continue
             cur = conn.execute(
                 "INSERT OR IGNORE INTO lexicon (kind, value, detail, first_run_id) VALUES (?, ?, ?, ?)",
                 (kind, value, str(e.get("detail", ""))[:120], run_id),
@@ -249,3 +295,30 @@ def team(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
         "name": r["sender"], "messages": r["n"], "last_ts": r["last_ts"],
         "absences": [a for a in off if a["person"] == r["sender"]],
     } for r in rows if " " in (r["sender"] or "") and "quipe" not in r["sender"]]
+
+
+def done_reports(since_iso: str, db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Ce que l'equipe a declare fait dans les groupes ("Prado termine", "ils sont installes", "c'est bon").
+
+    Requete sur les messages de la fenetre, classes par les regles de classify_reply.
+    """
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT obs_id, sender, ts, text FROM observation WHERE source_type = 'whatsapp' "
+            "AND ts >= ? AND sender IS NOT NULL AND sender NOT LIKE '+%' ORDER BY ts DESC",
+            (since_iso,),
+        ).fetchall()
+    finally:
+        conn.close()
+    out, seen = [], set()
+    for r in rows:
+        text = (r["text"] or "").strip()
+        if text.startswith("<") or "pièce jointe" in text or (r["sender"], r["ts"], text) in seen:
+            continue
+        if len(text.split()) >= 2 and classify_reply(text) == "fait":
+            seen.add((r["sender"], r["ts"], text))
+            out.append({"who": r["sender"], "ts": r["ts"], "text": text, "obs_id": r["obs_id"]})
+    return out

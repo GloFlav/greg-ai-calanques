@@ -97,6 +97,7 @@
   .kcard { background:white; border:1px solid #E3E7ED; border-radius:8px; padding:8px 10px; margin-bottom:6px; cursor:grab; }
   .kcard:active { cursor:grabbing; }
   .kmove { width:26px; height:24px; font-size:13px; }
+  .done-list { max-height:230px; overflow-y:auto; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -326,7 +327,7 @@
             <div class="item-title text-sm font-semibold text-ink-900 truncate">{{ item.title }}</div>
             <div class="text-xs text-ink-500 truncate">{% for person in item.assignee.split('/') if person.strip() %}<button type="button" class="person" onclick="event.stopPropagation(); filterPerson('{{ person.strip()|e }}')" title="Voir les tâches de {{ person.strip() }}">{{ person.strip() }}</button>{% if not loop.last %}, {% endif %}{% endfor %}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
           </div>
-          {% if item.pending %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="Demande restée sans réponse dans le groupe">À relancer : {{ item.pending[0].to.split(' ')[0] }}</span>{% endif %}
+          {% if item.pending %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="Demande restée sans réponse dans le groupe">{% if item.pending[0].to.startswith('Sabrina') %}{{ item.pending[0].by.split(' ')[0] }} attend votre réponse{% else %}À relancer : {{ item.pending[0].to.split(' ')[0] }}{% endif %}</span>{% endif %}
           {% if not item.in_window %}<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded bg-ink-100 text-ink-600" title="Aucune source dans les dernières 48 h : sujet plus ancien, remonté parce qu'il reste ouvert">Antérieur aux 48 h</span>{% endif %}
           {% if item.deadline %}<span class="hidden md:inline-flex shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 border border-urgent-100">Échéance {{ item.deadline }}</span>{% endif %}
           {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Close</span>
@@ -399,7 +400,7 @@
                 <a href="/media/{{ fname }}" target="_blank"><img src="/media/{{ fname }}" alt="Photo jointe : {{ fname }}" loading="lazy" class="mt-1 h-16 rounded border border-ink-200" onerror="this.remove()" /></a>
                 {% endif %}
                 {% if src.subject %}<div class="text-xs font-medium text-ink-800">{{ src.subject }}</div>{% endif %}
-                {% if src.text %}<div class="src-text">{{ src.text|replace('[IMAGE DECRITE] ', '')|replace('[VOCAL TRANSCRIT] ', '')|truncate(170) }}</div>{% endif %}
+                {% if src.text %}<div class="src-text">{% if src.source_type == 'audio' %}{{ src.text|replace('[VOCAL TRANSCRIT] ', '') }}<span class="block text-[10px] text-ink-500 mt-0.5">Transcription automatique, à vérifier à l'écoute.</span>{% else %}{{ src.text|replace('[IMAGE DECRITE] ', '')|truncate(170) }}{% endif %}</div>{% endif %}
               </div>
             </div>
             {% endfor %}
@@ -490,7 +491,7 @@
           <td class="text-right tabular-nums">{{ r.observations_new }} / {{ r.observations_total }}</td>
           <td class="text-right tabular-nums">{{ r.tasks if r.tasks is not none else '—' }}</td>
           <td class="text-right tabular-nums">{% if r.cost_usd %}{{ '%.2f'|format(r.cost_usd) }} ${% else %}0{% endif %}</td></tr>
-          {% if r.note %}<tr><td></td><td colspan="5" class="pb-1 text-ink-500">{{ r.note }}</td></tr>{% endif %}
+          {% if r.note %}<tr><td></td><td colspan="5" class="pb-1 text-ink-500">{{ r.note|replace('creee', 'créée(s)')|replace('modifiee', 'modifiée(s)')|replace('inchangee', 'inchangée(s)')|replace('retiree', 'retirée(s)') }}</td></tr>{% endif %}
         {% else %}<tr><td colspan="6" class="py-2 text-ink-500">Aucune analyse enregistrée.</td></tr>{% endfor %}
         </tbody>
       </table>
@@ -556,7 +557,7 @@
       <div class="mini-card-title">À relancer &middot; {{ pending|length }}</div>
       {% for r in pending %}
       <button {% if r.task_hash %}onclick="focusHash('{{ r.task_hash }}')"{% else %}disabled{% endif %} class="side-link">
-        <span class="font-bold text-action-700">{{ r.to.split(' ')[0] }}</span>
+        <span class="font-bold text-action-700">{% if r.to.startswith('Sabrina') %}{{ r.by.split(' ')[0] }} vous attend{% else %}{{ r.to.split(' ')[0] }}{% endif %}</span>
         <span class="text-ink-500">{{ r.status }}, demande du {{ r.since[8:10] }}/{{ r.since[5:7] }} {{ r.since[11:16] }}</span>
         <span class="block text-ink-800 leading-snug">« {{ r.text|truncate(80) }} »</span>
       </button>
@@ -580,14 +581,16 @@
     </div>
     {% endif %}
 
-    {% if resolved_items %}
+    {% if done_reports or resolved_items %}
     <div class="mini-card">
-      <div class="mini-card-title">Déjà résolu · {{ resolved_items|length }}</div>
+      <div class="mini-card-title">Déclaré fait dans les discussions &middot; {{ done_reports|length }}</div>
+      <div class="done-list">
+      {% for d in done_reports %}
+      <div class="flex gap-2 text-xs py-1"><span class="text-suivi-700 font-bold">✓</span><span class="text-ink-800 leading-snug">{{ d.text|truncate(70) }}<span class="block text-[10px] text-ink-500">{{ d.who.split(' ')[0] }} &middot; {{ d.ts[8:10] }}/{{ d.ts[5:7] }} {{ d.ts[11:16] }}</span></span></div>
+      {% endfor %}
+      </div>
       {% for it in resolved_items %}
-      <button onclick="focusHash('{{ it.item_hash }}')" class="side-link">
-        <span class="text-suivi-700 font-bold">✓</span> <span class="text-ink-800 leading-snug">{{ it.title }}</span>
-        {% if it.last_event_at %}<span class="block text-[10px] text-ink-500">{{ it.last_event_at }}</span>{% endif %}
-      </button>
+      <button onclick="focusHash('{{ it.item_hash }}')" class="side-link"><span class="text-suivi-700 font-bold">✓</span> <span class="text-ink-800 leading-snug">{{ it.title }}</span><span class="block text-[10px] text-ink-500">Tâche réglée selon les messages</span></button>
       {% endfor %}
     </div>
     {% endif %}
@@ -707,7 +710,7 @@ async function reopenItem(btn) {
   try {
     const r = await fetch(`/api/items/${hash}/reopen`, { method: 'POST' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    setTimeout(() => location.reload(), 300);
+    await softReload();
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
 }
 
@@ -725,7 +728,7 @@ async function setState(btn, newState) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const labels = { doing: 'En cours', pending_validation: 'En attente validation', done: 'Fait', open: 'En attente' };
     showToast(`Etat : ${labels[newState]}`, 'info');
-    setTimeout(() => location.reload(), 400);
+    await softReload();
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
 }
 
@@ -750,7 +753,7 @@ async function changeCategory(el, newCategory) {
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     showToast('Priorité modifiée', 'info');
-    setTimeout(() => location.reload(), 500);
+    await softReload();
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
 }
 
@@ -817,10 +820,6 @@ function openSourcesDrawer(btn) {
   body.appendChild(summary);
 
   // Sources depuis le payload (contient images, audios, PDFs, textes)
-  const sourcesHeader = document.createElement('div');
-  sourcesHeader.className = 'text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3';
-  sourcesHeader.textContent = `Preuves (${(data.source_ids || []).length})`;
-  body.appendChild(sourcesHeader);
 
   if (payload) {
     const clone = payload.cloneNode(true);
@@ -1037,6 +1036,37 @@ function filterPerson(name) {
   setCat('all');
 }
 
+async function softReload() {
+  // Mise a jour en place : on recupere la page a jour et on remplace le contenu, sans rechargement.
+  const keep = {
+    open: [...document.querySelectorAll('.section-block article.open')].map(a => a.dataset.itemHash),
+    unfolded: [...document.querySelectorAll('.section-block:not(.folded)')].map(b => b.dataset.sectionKey),
+    tab: (document.querySelector('.tab-pane.actif') || {}).id,
+    search: document.getElementById('search')?.value || '',
+    person: document.getElementById('f-person')?.value || '',
+    y: window.scrollY,
+  };
+  const html = await (await fetch('/', { credentials: 'same-origin' })).text();
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  document.querySelector('main').innerHTML = doc.querySelector('main').innerHTML;
+  document.querySelector('.right-aside').innerHTML = doc.querySelector('.right-aside').innerHTML;
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.toggle('actif', el.id === keep.tab));
+  document.querySelectorAll('.section-block').forEach(b => b.classList.toggle('folded', !keep.unfolded.includes(b.dataset.sectionKey)));
+  keep.open.forEach(h => document.querySelector(`.section-block article[data-item-hash="${h}"]`)?.classList.add('open'));
+  document.getElementById('search').value = keep.search;
+  document.getElementById('f-person').value = keep.person;
+  const b48 = document.getElementById('only48'); if (b48) b48.classList.toggle('on', only48);
+  setCatQuiet(currentCat);
+  window.scrollTo(0, keep.y);
+}
+
+function setCatQuiet(cat) {
+  currentCat = cat;
+  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t.dataset.cat === cat));
+  const sel = document.getElementById('f-cat'); if (sel) sel.value = cat;
+  refreshList();
+}
+
 function toggleRow(head) { head.closest('article').classList.toggle('open'); }
 
 function toggleExpandAll(btn) {
@@ -1068,6 +1098,11 @@ function toggleSort(btn) {
 
 document.addEventListener('DOMContentLoaded', () => {
   refreshList();
+});
+
+window.addEventListener('hashchange', () => {
+  const h = (location.hash || '').replace('#', '');
+  if (h && document.getElementById('tab-' + h)) switchTab(null, h);
 });
 
 (function initTabFromHash() {

@@ -111,12 +111,15 @@ def render_dashboard(
     # Demandes restees sans reponse (requete SQL, sans IA) -> candidats a la relance.
     pending = []
     history = {}
+    history_done = []
     try:
         from .db import get_history
         from .queries import pending_requests
         since = (analysis_result.get("window") or {}).get("since")
         if since:
             pending = pending_requests(since)
+            from .queries import done_reports
+            history_done = done_reports(since)
         history = get_history()
         from .queries import lexicon, team
         history["lexicon"] = lexicon()
@@ -153,6 +156,7 @@ def render_dashboard(
         headlines=analysis_result.get("headlines") or [],
         window=analysis_result.get("window") or {},
         pending=pending,
+        done_reports=history_done,
         data_until=_format_short(analysis_result.get("data_until")),
         history=history,
         run=analysis_result.get("run") or {},

@@ -219,6 +219,16 @@ def main():
         )
         for key in ("window", "cross_check_report"):
             analysis_result.setdefault(key, previous.get(key))
+        # Le rapport de securite s'additionne : un message suspect deja repere reste signale.
+        prev_sec = previous.get("security_report") or {}
+        new_sec = analysis_result.get("security_report") or {}
+        flagged = sorted(set(prev_sec.get("flagged_sources", [])) | set(new_sec.get("flagged_sources", [])))
+        analysis_result["security_report"] = {
+            "injection_signals": len(flagged),
+            "flagged_sources": flagged,
+            "secrets_redacted": prev_sec.get("secrets_redacted", 0) + new_sec.get("secrets_redacted", 0),
+            "total_observations_scanned": prev_sec.get("total_observations_scanned", 0) + new_sec.get("total_observations_scanned", 0),
+        }
         if not analysis_result.get("headlines"):
             analysis_result["headlines"] = previous.get("headlines", [])
     elif use_mock:

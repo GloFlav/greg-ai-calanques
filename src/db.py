@@ -364,15 +364,19 @@ def get_history(limit: int = 40, db_path: Path = DEFAULT_DB_PATH) -> dict:
     """Historique complet pour la page : analyses, changements de taches, actions, relances."""
     init_db(db_path)
     with _connect(db_path) as conn:
-        runs = [dict(r) for r in conn.execute("SELECT * FROM analysis_run ORDER BY id DESC LIMIT ?", (limit,))]
+        runs = [dict(r) for r in conn.execute(
+            "SELECT id, datetime(started_at, 'localtime') AS started_at, as_of, mode, observations_total, observations_new, "
+            "tasks, input_tokens, output_tokens, cost_usd, note FROM analysis_run ORDER BY id DESC LIMIT ?", (limit,))]
         changes = [dict(r) for r in conn.execute(
             "SELECT run_id, title, category, change, created_at FROM task_history "
             "WHERE change != 'inchangee' ORDER BY id DESC LIMIT ?", (limit,))]
         actions = [dict(r) for r in conn.execute(
-            "SELECT a.action, a.actor, a.created_at, a.payload, "
+            "SELECT a.action, a.actor, datetime(a.created_at, 'localtime') AS created_at, a.payload, "
             "(SELECT title FROM task_history t WHERE t.item_hash = a.item_hash ORDER BY t.id DESC LIMIT 1) AS title "
             "FROM action_log a ORDER BY a.id DESC LIMIT ?", (limit,))]
-        relances = [dict(r) for r in conn.execute("SELECT * FROM relance ORDER BY id DESC LIMIT ?", (limit,))]
+        relances = [dict(r) for r in conn.execute(
+            "SELECT id, item_hash, recipient, subject, body, status, datetime(created_at, 'localtime') AS created_at "
+            "FROM relance ORDER BY id DESC LIMIT ?", (limit,))]
         totals = dict(conn.execute(
             "SELECT (SELECT COUNT(*) FROM observation) AS observations, (SELECT COUNT(*) FROM analysis_run) AS runs"
         ).fetchone())
@@ -447,7 +451,7 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
         item["steps_done"] = sum(1 for st in steps if st["done"])
     with _connect(db_path) as conn:
         rel_rows = conn.execute(
-            "SELECT item_hash, COUNT(*), MAX(created_at) FROM relance GROUP BY item_hash"
+            "SELECT item_hash, COUNT(*), datetime(MAX(created_at), 'localtime') FROM relance GROUP BY item_hash"
         ).fetchall()
     rel = {r[0]: (r[1], r[2]) for r in rel_rows}
     for item in items:

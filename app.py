@@ -64,9 +64,9 @@ def _current_user(request: Request) -> str:
     """Nom du user connecte, fallback anonymous."""
     try:
         session = verify_session(request.cookies.get("greg_session", ""))
-        return session.get("user", "anonymous") if session else "anonymous"
+        return session.get("user", "Sabrina") if session else "Sabrina"
     except Exception:
-        return "anonymous"
+        return "Sabrina"
 
 # React Vite app (build dans web_dist/). Servi sur /app/ apres `cd web && npm run build`.
 WEB_DIST = PROJECT_ROOT / "web_dist"

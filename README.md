@@ -16,7 +16,7 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                            # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (56 tests).
+`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (58 tests).
 
 ## Ce que fait la page
 
@@ -26,6 +26,8 @@ python app.py                            # http://localhost:8765
 - **Suivi** : tableau Kanban par état (à traiter, en cours, validation attendue, close), par glisser-déposer ou flèches.
 - **Équipe** : membres vus dans les messages et absences qu'ils ont annoncées.
 - **Historique** : chaque analyse, ce qu'elle a changé, chaque action, chaque relance préparée, vocabulaire appris.
+- **Déclaré fait dans les discussions** : ce que l'équipe a annoncé terminé (« Prado terminé », « ils sont installés »), relevé par règles.
+- Les actions se mettent à jour en place, sans recharger la page.
 - Sabrina garde la main : rien n'est envoyé, une relance est un brouillon conservé.
 
 ## Choix
@@ -55,14 +57,15 @@ L'analyse incrémentale a mis à jour 2 tâches et laissé les 12 autres inchang
 
 ## Ce qui n'est pas fait
 
-- **Transcription approximative.** Le modèle `base` écrit « cline » pour « clim » et « délicote » pour « digicode ». L'IA a compris, mais un modèle plus grand (`WHISPER_MODEL=small`) serait plus sûr ; non essayé.
+- **Transcription approximative.** Le modèle `small` (480 Mo, téléchargé une fois) rend bien les phrases mais écrit encore « cline » pour « clim » et « dixicot » pour « digicode ». L'IA a compris ; la page précise « transcription automatique, à vérifier à l'écoute ». Le premier chargement du modèle prend plusieurs minutes.
 - **Réponses courtes** : la règle de classement existe et est testée, mais elle ne fait pas encore changer seule l'état d'une tâche. Elle sert seulement à savoir si une demande reste ouverte.
 - **« Sans réponse » est une règle simple** : une personne qui a écrit autre chose dans le groupe après la question est considérée comme ayant répondu.
 - **L'incrémental n'a été vérifié que sur un cas** (les vocaux). Le premier passage reste une analyse complète.
 - **Appel IA pas toujours fiable** : pendant le test, deux appels ont rendu une réponse tronquée ou inexploitable. Garde-fou : nouvelle tentative, puis arrêt sans rien écraser, avec sauvegarde de l'analyse précédente.
 - **Pas de jeu d'évaluation** : le classement a été relu à la main sur ce seul export.
 - **Photos de ménage** : ce sont des illustrations schématiques ; seule la photo du devis apporte des faits.
-- **Glisser-déposer du Kanban** testé par les flèches, pas à la souris. Affichage mobile non vérifié.
+- **Affichage mobile non vérifié.**
+- **Vocabulaire appris** : garde-fous volontairement stricts (pas de question, pas de négation, deux mots au plus), donc peu d'expressions retenues pour l'instant.
 - **Connexion minimale**, rôles (`src/rbac.py`) et webhook WhatsApp écrits et testés unitairement mais non branchés. Le dossier `web/` (React) est une ébauche qui n'a pas suivi la page.
 
 ## Avec plus de temps
