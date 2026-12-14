@@ -35,6 +35,24 @@ REPORT_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
+            "lexicon": {
+                "type": "array",
+                "description": (
+                    "Vocabulaire a memoriser pour les prochaines analyses : personnes, logements, prestataires, "
+                    "et tournures que l'equipe emploie pour dire qu'une tache est faite, en cours, impossible ou bien recue "
+                    "(ex: 'c'est bon', 'done', 'installes'). 30 entrees maximum."
+                ),
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "kind": {"type": "string", "enum": ["personne", "logement", "prestataire", "expression_fait",
+                                                             "expression_en_cours", "expression_indisponible", "expression_bien_recu"]},
+                        "value": {"type": "string"},
+                        "detail": {"type": "string", "description": "Role, surnom, ou sens de l'expression. Court."},
+                    },
+                    "required": ["kind", "value"],
+                },
+            },
             "headlines": {
                 "type": "array",
                 "description": "2 a 4 lignes de resume du matin. Chaque ligne : un mot-cle court (logement ou sujet) puis l'essentiel en une phrase breve.",
@@ -73,6 +91,10 @@ REPORT_TOOL = {
                         "action_needed": {"type": "string"},
                         "logement": {"type": "string"},
                         "assignee": {"type": "string"},
+                        "task_id": {
+                            "type": "string",
+                            "description": "Identifiant d'une tache existante, recopie tel quel. Absent pour une nouvelle tache.",
+                        },
                         "steps": {
                             "type": "array",
                             "description": (
@@ -209,8 +231,15 @@ def analyze(
     model: str = "claude-sonnet-5-5",
     cost_tracker: CostTracker | None = None,
     as_of: str | None = None,
+    previous_tasks: list[dict] | None = None,
+    extra_known_ids: set[str] | None = None,
+    known_lexicon: list[dict] | None = None,
 ) -> dict:
     """Appelle Claude Sonnet avec function calling + defense prompt injection + validation.
+
+    Mode incremental : si previous_tasks est fourni, `observations` ne contient que les
+    nouveaux messages. L'IA recoit la liste des taches deja etablies et la met a jour,
+    sans relire l'historique.
 
     Instrumente LangSmith (si LANGSMITH_API_KEY defini) : chaque appel est trace
     avec le prompt complet, la reponse, la latence et le cout.
@@ -240,6 +269,30 @@ def analyze(
         "Calcule les delais restants par rapport a cette date, pas par rapport a aujourd'hui.\n"
         if as_of else ""
     )
+    if previous_tasks:
+        import json as _json
+        compact = [{
+            "task_id": t.get("task_id"), "title": t.get("title"), "category": t.get("ai_category") or t.get("category"),
+            "urgency_score": t.get("urgency_score"), "description": t.get("description"),
+            "action_needed": t.get("action_needed"), "logement": t.get("logement"), "assignee": t.get("assignee"),
+            "steps": [{"owner": st.get("owner"), "action": st.get("text")} for st in t.get("ai_steps", [])],
+            "deadline": t.get("deadline"), "last_event_at": t.get("last_event_at"),
+            "resolved": t.get("resolved", False), "source_ids": t.get("source_ids", []),
+        } for t in previous_tasks]
+        as_of_line += (
+            "MISE A JOUR INCREMENTALE. Tu as deja analyse l'historique. Voici les taches etablies, "
+            "puis UNIQUEMENT les observations arrivees depuis.\n"
+            "Rends la liste complete et a jour :\n"
+            "- tache existante non concernee par les nouvelles observations : recopie-la a l'identique, avec son task_id ;\n"
+            "- tache existante modifiee par une nouvelle observation : garde son task_id, mets a jour les champs "
+            "et AJOUTE les nouveaux source_ids aux anciens ;\n"
+            "- tache reglee par une nouvelle observation : resolved=true et categorie info ;\n"
+            "- sujet nouveau : nouvelle tache, sans task_id.\n"
+            "N'invente aucun task_id.\n"
+            f"<taches_existantes>{_json.dumps(compact, ensure_ascii=False)}</taches_existantes>\n"
+            f"<lexique_connu>{_json.dumps(known_lexicon or [], ensure_ascii=False)}</lexique_connu>\n"
+            "Ne renvoie dans lexicon que ce qui est nouveau par rapport au lexique connu.\n"
+        )
     user_message = as_of_line + (
         "Voici les observations extraites des outils de l'equipe Calanques & Co ces 48 dernieres heures. "
         "Analyse-les et appelle report_dashboard pour construire le dashboard matinal de Sabrina. "
@@ -325,8 +378,18 @@ def analyze(
             logger.error("Items renvoyes sous forme de texte : %r", str(raw_result["items"])[:400])
 
         # 7. Validation cote code : filtre hallucinations source_ids, categories invalides, etc.
-        known_source_ids = {o.obs_id for o in observations}
+        known_source_ids = {o.obs_id for o in observations} | (extra_known_ids or set())
         validated = validate_analysis(raw_result, known_source_ids)
+        validated["lexicon"] = [e for e in (raw_result.get("lexicon") or []) if isinstance(e, dict)][:40]
+        allowed_task_ids = {t.get("task_id") for t in (previous_tasks or [])}
+        for item in validated["items"]:
+            if item.get("task_id") not in allowed_task_ids:
+                item.pop("task_id", None)
+        validated["usage"] = {
+            "input_tokens": usage.input_tokens + cache_read + cache_write,
+            "output_tokens": usage.output_tokens,
+            "cost_usd": round(cost, 4),
+        }
         if validated["items"]:
             break
         logger.warning("Tentative %d : aucune tache valide rendue par l'IA%s", attempt,

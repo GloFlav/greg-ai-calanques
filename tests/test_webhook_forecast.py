@@ -140,3 +140,33 @@ def test_double_reservation_fusionnee_avec_la_tache_ia():
     out = merge_booking_conflicts([ia], [c])
     assert len(out) == 1 and out[0]["category"] == "urgent" and out[0]["urgency_score"] >= 90
     assert len(merge_booking_conflicts([{"title": "Autre", "logement": "T3 Prado"}], [c])) == 2
+
+
+def test_reponses_courtes_classees_sans_ia():
+    from src.queries import classify_reply
+    attendu = {
+        "dacodac": "bien_recu", "done": "fait", "fait": "fait", "j'ai fini": "fait",
+        "en cours": "en_cours", "je m'en occupe": "en_cours",
+        "je peux pas le faire, je suis encore occupé": "indisponible",
+        "fais voir": "bien_recu", "donne": "bien_recu", "serviettes récupérées 👍": "fait",
+        "Qui peut passer à la blanchisserie ?": None,
+    }
+    for texte, label in attendu.items():
+        assert classify_reply(texte) == label, texte
+
+
+def test_salutations_ecartees_mais_pas_les_validations():
+    from src.queries import is_small_talk
+    assert is_small_talk("Bonjour à tous ☀️") and is_small_talk("Merci à tous pour aujourd'hui 💪")
+    assert not is_small_talk("Ok pas de souci") and not is_small_talk("👍")
+
+
+def test_expression_apprise_reutilisee_sans_ia(tmp_path, monkeypatch):
+    import src.queries as q
+    db = tmp_path / "t.db"
+    monkeypatch.setattr(q, "DEFAULT_DB_PATH", db)
+    monkeypatch.setattr(q, "learned_expressions", lambda db_path=db: [(e["kind"], e["value"]) for e in q.lexicon(db) if e["kind"].startswith("expression_")])
+    assert q.classify_reply("Goudes 12 installés") is None
+    assert q.learn([{"kind": "expression_fait", "value": "Installés"}, {"kind": "inconnu", "value": "x"}], 1, db) == 1
+    assert q.classify_reply("Goudes 12 installés") == "fait"
+    assert q.learn([{"kind": "expression_fait", "value": "installés"}], 2, db) == 0

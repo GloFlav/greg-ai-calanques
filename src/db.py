@@ -40,6 +40,56 @@ CREATE TABLE IF NOT EXISTS action_log (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS analysis_run (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL DEFAULT (datetime('now')),
+    as_of TEXT,
+    mode TEXT NOT NULL,
+    observations_total INTEGER,
+    observations_new INTEGER,
+    tasks INTEGER,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cost_usd REAL,
+    note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS observation (
+    obs_id TEXT PRIMARY KEY,
+    source_type TEXT,
+    source_file TEXT,
+    ts TEXT,
+    sender TEXT,
+    subject TEXT,
+    text TEXT,
+    first_run_id INTEGER,
+    first_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_observation_ts ON observation(ts);
+CREATE INDEX IF NOT EXISTS idx_observation_chat ON observation(source_file, ts);
+
+CREATE TABLE IF NOT EXISTS task_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER,
+    item_hash TEXT,
+    title TEXT,
+    category TEXT,
+    urgency_score INTEGER,
+    change TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS relance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_hash TEXT,
+    recipient TEXT,
+    subject TEXT,
+    body TEXT,
+    status TEXT NOT NULL DEFAULT 'brouillon',
+    created_by TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS step_done (
     item_hash TEXT NOT NULL,
     step_index INTEGER NOT NULL,
@@ -225,6 +275,110 @@ def set_category_override(item_hash_val: str, category: str, actor: str = "sabri
         )
 
 
+def known_observation_ids(db_path: Path = DEFAULT_DB_PATH) -> set[str]:
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        return {r[0] for r in conn.execute("SELECT obs_id FROM observation")}
+
+
+def start_run(mode: str, as_of: str | None, total: int, new: int,
+              db_path: Path = DEFAULT_DB_PATH) -> int:
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        cur = conn.execute(
+            "INSERT INTO analysis_run (as_of, mode, observations_total, observations_new) VALUES (?, ?, ?, ?)",
+            (as_of, mode, total, new),
+        )
+        return int(cur.lastrowid)
+
+
+def finish_run(run_id: int, tasks: int, usage: dict | None = None, note: str = "",
+               db_path: Path = DEFAULT_DB_PATH) -> None:
+    usage = usage or {}
+    with _connect(db_path) as conn:
+        conn.execute(
+            "UPDATE analysis_run SET tasks=?, input_tokens=?, output_tokens=?, cost_usd=?, note=? WHERE id=?",
+            (tasks, usage.get("input_tokens"), usage.get("output_tokens"), usage.get("cost_usd"), note, run_id),
+        )
+
+
+def store_observations(observations: list[dict], run_id: int, db_path: Path = DEFAULT_DB_PATH) -> int:
+    """Historise les observations. Une observation deja connue n'est pas reecrite."""
+    init_db(db_path)
+    added = 0
+    with _connect(db_path) as conn:
+        for o in observations:
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO observation (obs_id, source_type, source_file, ts, sender, subject, text, first_run_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (o["obs_id"], o.get("source_type"), o.get("source_file"), o.get("ts"),
+                 o.get("sender"), o.get("subject"), o.get("text"), run_id),
+            )
+            added += cur.rowcount
+    return added
+
+
+def record_task_history(run_id: int, items: list[dict], previous: dict[str, dict],
+                        db_path: Path = DEFAULT_DB_PATH) -> dict:
+    """Journalise ce que cette analyse a change : taches creees, modifiees, inchangees, disparues."""
+    counts = {"creee": 0, "modifiee": 0, "inchangee": 0, "retiree": 0}
+    current = {i["task_id"]: i for i in items}
+    with _connect(db_path) as conn:
+        for tid, item in current.items():
+            old = previous.get(tid)
+            if old is None:
+                change = "creee"
+            elif (old.get("title"), old.get("category"), old.get("urgency_score"), sorted(old.get("source_ids", []))) != (
+                item.get("title"), item.get("category"), item.get("urgency_score"), sorted(item.get("source_ids", []))
+            ):
+                change = "modifiee"
+            else:
+                change = "inchangee"
+            counts[change] += 1
+            conn.execute(
+                "INSERT INTO task_history (run_id, item_hash, title, category, urgency_score, change) VALUES (?, ?, ?, ?, ?, ?)",
+                (run_id, tid, item.get("title"), item.get("category"), item.get("urgency_score"), change),
+            )
+        for tid, old in previous.items():
+            if tid not in current:
+                counts["retiree"] += 1
+                conn.execute(
+                    "INSERT INTO task_history (run_id, item_hash, title, category, urgency_score, change) VALUES (?, ?, ?, ?, ?, ?)",
+                    (run_id, tid, old.get("title"), old.get("category"), old.get("urgency_score"), "retiree"),
+                )
+    return counts
+
+
+def add_relance(item_hash_val: str, recipient: str, subject: str, body: str,
+                actor: str = "sabrina", db_path: Path = DEFAULT_DB_PATH) -> int:
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        cur = conn.execute(
+            "INSERT INTO relance (item_hash, recipient, subject, body, created_by) VALUES (?, ?, ?, ?, ?)",
+            (item_hash_val, recipient, subject, body, actor),
+        )
+        return int(cur.lastrowid)
+
+
+def get_history(limit: int = 40, db_path: Path = DEFAULT_DB_PATH) -> dict:
+    """Historique complet pour la page : analyses, changements de taches, actions, relances."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        runs = [dict(r) for r in conn.execute("SELECT * FROM analysis_run ORDER BY id DESC LIMIT ?", (limit,))]
+        changes = [dict(r) for r in conn.execute(
+            "SELECT run_id, title, category, change, created_at FROM task_history "
+            "WHERE change != 'inchangee' ORDER BY id DESC LIMIT ?", (limit,))]
+        actions = [dict(r) for r in conn.execute(
+            "SELECT a.action, a.actor, a.created_at, a.payload, "
+            "(SELECT title FROM task_history t WHERE t.item_hash = a.item_hash ORDER BY t.id DESC LIMIT 1) AS title "
+            "FROM action_log a ORDER BY a.id DESC LIMIT ?", (limit,))]
+        relances = [dict(r) for r in conn.execute("SELECT * FROM relance ORDER BY id DESC LIMIT ?", (limit,))]
+        totals = dict(conn.execute(
+            "SELECT (SELECT COUNT(*) FROM observation) AS observations, (SELECT COUNT(*) FROM analysis_run) AS runs"
+        ).fetchone())
+    return {"runs": runs, "changes": changes, "actions": actions, "relances": relances, "totals": totals}
+
+
 def split_steps(action_needed: str) -> list[dict]:
     """Decoupe le champ action_needed en sous-taches {owner, text}."""
     steps = []
@@ -269,7 +423,8 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
     """
     for item in items:
         item.setdefault("ai_category", item["category"])
-        item["item_hash"] = item_hash(item["title"], item["ai_category"])
+        # task_id : identifiant stable attribue a la creation, conserve d'une analyse a l'autre.
+        item["item_hash"] = item.get("task_id") or item_hash(item["title"], item["ai_category"])
     hashes = [i["item_hash"] for i in items]
     status_map = get_status(hashes, db_path)
     with _connect(db_path) as conn:
@@ -290,4 +445,12 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
             step["done"] = (item["item_hash"], idx) in done_set
         item["steps"] = steps
         item["steps_done"] = sum(1 for st in steps if st["done"])
+    with _connect(db_path) as conn:
+        rel_rows = conn.execute(
+            "SELECT item_hash, COUNT(*), MAX(created_at) FROM relance GROUP BY item_hash"
+        ).fetchall()
+    rel = {r[0]: (r[1], r[2]) for r in rel_rows}
+    for item in items:
+        n, last = rel.get(item["item_hash"], (0, None))
+        item["relances_count"], item["relance_last"] = n, last
     return items

@@ -91,6 +91,12 @@
   .heads li { padding:3px 0; line-height:1.45; }
   .kw { font-weight:700; color:#124A7A; margin-right:8px; }
   .kw:hover { text-decoration:underline; }
+  .kcol { background:#F0F2F5; border-radius:10px; padding:8px; min-height:160px; border:2px solid transparent; }
+  .kcol.over { border-color:#1E6FB8; background:#EAF3FB; }
+  .kcol-head { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#46505E; padding:2px 4px 8px; display:flex; justify-content:space-between; }
+  .kcard { background:white; border:1px solid #E3E7ED; border-radius:8px; padding:8px 10px; margin-bottom:6px; cursor:grab; }
+  .kcard:active { cursor:grabbing; }
+  .kmove { width:26px; height:24px; font-size:13px; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -189,15 +195,15 @@
     </a>
     <a href="#taches" class="nav-item" data-tab="taches" onclick="switchTab(event,'taches')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
-      Tâches
+      Suivi
     </a>
     <a href="#equipe" class="nav-item" data-tab="equipe" onclick="switchTab(event,'equipe')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       Équipe
     </a>
-    <a href="#reglages" class="nav-item" data-tab="reglages" onclick="switchTab(event,'reglages')">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      Réglages
+    <a href="#historique" class="nav-item" data-tab="historique" onclick="switchTab(event,'historique')">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+      Historique
     </a>
   </nav>
 
@@ -228,8 +234,8 @@
       <h2 class="text-2xl font-bold tracking-tight text-ink-900">Bonjour Sabrina</h2>
       <div class="text-sm text-ink-500 first-letter:uppercase">{{ generated_at }}</div>
     </div>
-    <p class="text-xs text-ink-500 text-right">Calanques &amp; Co &middot; données arrêtées au 09/12, 20h<br/>
-      {% if window %}<strong class="text-ink-700">Fenêtre 48 h : {{ window.recent }} messages et pièces lus</strong> &middot; {{ window.context }} messages antérieurs gardés en contexte{% endif %}</p>
+    <p class="text-xs text-ink-500 text-right">Calanques &amp; Co{% if data_until %} &middot; dernier message reçu le {{ data_until }}{% endif %}<br/>
+      {% if run %}Analyse n°{{ run.id }}{% if run.mode == 'incrementale' %} incrémentale : {{ run.new_observations }} nouveaux messages lus{% elif run.mode == 'reutilisee' %} : rien de nouveau{% endif %} &middot; {% endif %}{% if window %}<strong class="text-ink-700">Fenêtre 48 h : {{ window.recent }} messages et pièces lus</strong> &middot; {{ window.context }} messages antérieurs gardés en contexte{% endif %}</p>
   </div>
 
   {% set ns = namespace(urgent=0, action=0, suivi=0, info=0, done=0) %}
@@ -320,6 +326,7 @@
             <div class="item-title text-sm font-semibold text-ink-900 truncate">{{ item.title }}</div>
             <div class="text-xs text-ink-500 truncate">{% for person in item.assignee.split('/') if person.strip() %}<button type="button" class="person" onclick="event.stopPropagation(); filterPerson('{{ person.strip()|e }}')" title="Voir les tâches de {{ person.strip() }}">{{ person.strip() }}</button>{% if not loop.last %}, {% endif %}{% endfor %}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
           </div>
+          {% if item.pending %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100" title="Demande restée sans réponse dans le groupe">À relancer : {{ item.pending[0].to.split(' ')[0] }}</span>{% endif %}
           {% if not item.in_window %}<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded bg-ink-100 text-ink-600" title="Aucune source dans les dernières 48 h : sujet plus ancien, remonté parce qu'il reste ouvert">Antérieur aux 48 h</span>{% endif %}
           {% if item.deadline %}<span class="hidden md:inline-flex shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 border border-urgent-100">Échéance {{ item.deadline }}</span>{% endif %}
           {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Close</span>
@@ -347,14 +354,18 @@
             {% if item.deadline %}<span><span class="font-medium text-urgent-700">Échéance :</span> {{ item.deadline }}</span>{% endif %}
             {% if item.last_event_at %}<span><span class="font-medium text-ink-700">Dernier message :</span> {{ item.last_event_at }}</span>{% endif %}
             {% if item.detected_by and 'code_cross_check' in item.detected_by %}<span class="font-medium text-ink-700">Confirmé par contrôle du planning</span>{% endif %}
+            {% for r in item.pending %}<span><span class="font-medium text-action-700">Sans réponse :</span> {{ r.to }}, demandé par {{ r.by.split(' ')[0] }} le {{ r.since[8:10] }}/{{ r.since[5:7] }} à {{ r.since[11:16] }}{% if r.count > 1 %} ({{ r.count }} demandes){% endif %}</span>{% endfor %}
+            <span class="relance-count">{% if item.relances_count %}<span class="font-medium text-ink-700">Relances préparées :</span> {{ item.relances_count }} (dernière {{ item.relance_last }}){% endif %}</span>
             {% if item.reclassified %}<span class="font-medium text-greg-700">Priorité corrigée à la main</span>{% endif %}
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             {% if current_state == 'done' %}
               <button onclick="setState(this,'open')" class="btn-quiet">Rouvrir</button>
+              <button type="button" onclick="openSourcesDrawer(this)" class="btn-quiet">D'où ça vient &middot; {{ item.source_ids|length }}</button>
             {% else %}
               <button onclick="setState(this,'done')" class="text-xs px-2.5 py-1 rounded bg-suivi-500 text-white hover:bg-suivi-700 font-medium">Clore la tâche</button>
               <button onclick="draftMail(this)" class="btn-quiet">Préparer une relance</button>
+              <button type="button" onclick="openSourcesDrawer(this)" class="btn-quiet">D'où ça vient &middot; {{ item.source_ids|length }}</button>
               <details class="more relative">
                 <summary class="btn-quiet inline-block">Plus</summary>
                 <div class="more-menu">
@@ -368,7 +379,7 @@
               </details>
             {% endif %}
           </div>
-          <div class="sources-payload mt-3 pt-2 border-t border-ink-100">
+          <div class="sources-payload hidden">
             <div class="text-[11px] font-bold text-ink-500 uppercase tracking-wider mb-1">D'où ça vient &middot; {{ item.source_details|length }} source{% if item.source_details|length > 1 %}s{% endif %}</div>
             {% for src in item.source_details %}
             {% set fname = (src.source_file or '').split('/')|last %}
@@ -408,97 +419,110 @@
 </div> {# fin tab-dashboard #}
 
 <div id="tab-taches" class="tab-pane">
-  <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Tâches par équipier</h2>
-    <p class="text-ink-500 text-sm mt-1">Vue par assignee pour que chacun voie son périmètre.</p>
+  <div class="mb-4">
+    <h2 class="text-2xl font-bold tracking-tight text-ink-900">Suivi des tâches</h2>
+    <p class="text-ink-500 text-sm mt-1">Glissez une carte d'une colonne à l'autre, ou utilisez les flèches. Chaque déplacement est enregistré dans l'historique.</p>
   </div>
-
-  {% set all_items = [] %}
-  {% for section in sections %}{% for item in section.rows %}{% set _ = all_items.append(item) %}{% endfor %}{% endfor %}
-
-  {% set assignees = {} %}
-  {% for item in all_items %}
-    {% set key = (item.assignee or 'Non assigne')|string %}
-    {% if key not in assignees %}{% set _ = assignees.update({key: []}) %}{% endif %}
-    {% set _ = assignees[key].append(item) %}
-  {% endfor %}
-
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    {% for assignee, its in assignees.items() %}
-    <div class="greg-card rounded-xl p-5">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-sm font-bold text-ink-900">{{ assignee }}</h3>
-        <span class="inline-flex items-center justify-center min-w-[1.5rem] h-5 px-2 rounded bg-ink-100 text-ink-700 text-xs font-bold">{{ its|length }}</span>
-      </div>
-      <ul class="space-y-2">
-        {% for it in its %}
-        <li class="text-sm text-ink-800 leading-snug flex items-start gap-2">
-          <span class="shrink-0 w-1 h-4 rounded mt-0.5 bg-{% if it.category=='urgent' %}urgent{% elif it.category=='action_jour' %}action{% elif it.category=='suivi' %}suivi{% else %}info{% endif %}-500"></span>
-          <span>{{ it.title }}</span>
-        </li>
-        {% endfor %}
-      </ul>
+  {% set columns = [('open', 'À traiter'), ('doing', 'En cours'), ('pending_validation', 'Validation attendue'), ('done', 'Closes')] %}
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+    {% for key, label in columns %}
+    <div class="kcol" data-state="{{ key }}" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dropCard(event, this)">
+      {% set ns = namespace(n=0) %}
+      {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}
+      <div class="kcol-head">{{ label }} <span class="text-ink-400 font-semibold">{{ ns.n }}</span></div>
+      {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}
+      <article class="kcard" draggable="true" data-item-hash="{{ item.item_hash }}" ondragstart="event.dataTransfer.setData('text/plain', '{{ item.item_hash }}')">
+        <div class="flex items-start gap-2">
+          <span class="w-1 self-stretch rounded bg-{{ section.color }}-500 shrink-0"></span>
+          <div class="min-w-0 flex-1">
+            <button class="text-left text-[13px] font-semibold text-ink-900 leading-snug hover:underline" onclick="focusHash('{{ item.item_hash }}')">{{ item.title }}</button>
+            <div class="text-[11px] text-ink-500 mt-1">{{ item.assignee }}{% if item.steps %} &middot; {{ item.steps_done }}/{{ item.steps|length }}{% endif %}</div>
+            {% if item.deadline %}<div class="text-[11px] font-semibold text-urgent-700 mt-0.5">Échéance {{ item.deadline }}</div>{% endif %}
+          </div>
+        </div>
+        <div class="flex justify-end gap-1 mt-2">
+          {% if not loop.first or true %}{% set idx = loop.index0 %}{% endif %}
+          {% if key != 'open' %}<button class="icon-btn kmove" onclick="setState(this, '{{ columns[(columns|map(attribute=0)|list).index(key) - 1][0] }}')" title="Colonne précédente" aria-label="Déplacer vers la colonne précédente">&larr;</button>{% endif %}
+          {% if key != 'done' %}<button class="icon-btn kmove" onclick="setState(this, '{{ columns[(columns|map(attribute=0)|list).index(key) + 1][0] }}')" title="Colonne suivante" aria-label="Déplacer vers la colonne suivante">&rarr;</button>{% endif %}
+        </div>
+        <script type="application/json" class="item-data">{{ {'title': item.title, 'category': item.category}|tojson }}</script>
+      </article>
+      {% endif %}{% endfor %}{% endfor %}
     </div>
     {% endfor %}
   </div>
 </div> {# fin tab-taches #}
 
 <div id="tab-equipe" class="tab-pane">
-  <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Équipe</h2>
-    <p class="text-ink-500 text-sm mt-1">Membres de Calanques &amp; Co et leur périmètre.</p>
+  <div class="mb-4">
+    <h2 class="text-2xl font-bold tracking-tight text-ink-900">Équipe</h2>
+    <p class="text-ink-500 text-sm mt-1">Membres vus dans le groupe Équipe Terrain. Les absences sont celles que chacun a annoncées dans les messages.</p>
   </div>
   <div class="greg-card rounded-xl overflow-hidden">
     <table class="w-full text-sm">
-      <thead class="bg-ink-50 border-b border-ink-200">
-        <tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider">
-          <th class="px-5 py-3">Nom</th>
-          <th class="px-5 py-3">Role</th>
-          <th class="px-5 py-3">Périmètre</th>
-          <th class="px-5 py-3">Statut</th>
-        </tr>
-      </thead>
+      <thead class="bg-ink-50 border-b border-ink-200"><tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider"><th class="px-4 py-2">Nom</th><th class="px-4 py-2">Messages</th><th class="px-4 py-2">Dernier message</th><th class="px-4 py-2">Absences annoncées</th><th class="px-4 py-2"></th></tr></thead>
       <tbody class="divide-y divide-ink-100">
-        <tr><td class="px-5 py-3 font-medium">Thomas Ricci</td><td class="px-5 py-3">Direction</td><td class="px-5 py-3 text-ink-500">Validations &gt; 150 EUR HT</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Sabrina Benali</td><td class="px-5 py-3">Responsable</td><td class="px-5 py-3 text-ink-500">Operations globales</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Julie Martin</td><td class="px-5 py-3">Terrain</td><td class="px-5 py-3 text-ink-500">Suivi voyageurs, mails</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Lucas Ferrand</td><td class="px-5 py-3">Maintenance</td><td class="px-5 py-3 text-ink-500">Clim, plomberie</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Karim Haddad</td><td class="px-5 py-3">Maintenance</td><td class="px-5 py-3 text-ink-500">Serrurier, electricite</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-action-500"></span> Off vendredi 11/12</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Maria Santos</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Fatou Diallo</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
-        <tr><td class="px-5 py-3 font-medium">Ines Morel</td><td class="px-5 py-3">Menage</td><td class="px-5 py-3 text-ink-500">Agent</td><td class="px-5 py-3"><span class="inline-block w-2 h-2 rounded-full bg-greg-600"></span> Actif</td></tr>
+      {% for m in history.team %}
+        <tr><td class="px-4 py-2 font-medium">{{ m.name }}</td><td class="px-4 py-2 tabular-nums">{{ m.messages }}</td>
+        <td class="px-4 py-2 text-ink-500">{{ (m.last_ts or '')|replace('T', ' ')|truncate(16, True, '') }}</td>
+        <td class="px-4 py-2">{% for a in m.absences %}<span class="inline-block text-xs px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100 mr-1">{{ a.kind }} {{ a.from }}{% if a.to != a.from %} &rarr; {{ a.to }}{% endif %}</span>{% else %}<span class="text-ink-400 text-xs">aucune</span>{% endfor %}</td>
+        <td class="px-4 py-2 text-right"><button class="btn-quiet" onclick="filterPerson('{{ m.name|e }}')">Ses tâches</button></td></tr>
+      {% else %}<tr><td colspan="5" class="px-4 py-3 text-ink-500 text-sm">Aucun membre en base. Lancez une analyse.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
 </div> {# fin tab-equipe #}
 
-<div id="tab-reglages" class="tab-pane">
-  <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Réglages</h2>
-    <p class="text-ink-500 text-sm mt-1">Paramètres du compte et des integrations.</p>
+<div id="tab-historique" class="tab-pane">
+  <div class="mb-4">
+    <h2 class="text-2xl font-bold tracking-tight text-ink-900">Historique</h2>
+    <p class="text-ink-500 text-sm mt-1">{{ history.totals.observations if history.totals else 0 }} messages et pièces enregistrés &middot; {{ history.totals.runs if history.totals else 0 }} analyses. Un message déjà enregistré n'est pas renvoyé à l'IA.</p>
   </div>
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <div class="greg-card rounded-xl p-5">
-      <h3 class="text-sm font-bold text-ink-900 mb-2">Fenetre d'analyse</h3>
-      <p class="text-xs text-ink-500 mb-3">48 heures par defaut. Modifier via <code class="bg-ink-100 px-1 rounded">--window-hours</code>.</p>
-      <div class="text-2xl font-bold text-greg-600">48h</div>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+    <div class="greg-card rounded-xl p-4">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Analyses</h3>
+      <table class="w-full text-xs">
+        <thead><tr class="text-left text-ink-500"><th class="py-1">N°</th><th>Quand</th><th>Type</th><th class="text-right">Nouveaux</th><th class="text-right">Tâches</th><th class="text-right">Coût</th></tr></thead>
+        <tbody class="divide-y divide-ink-100">
+        {% for r in history.runs %}
+          <tr><td class="py-1 font-semibold">{{ r.id }}</td><td>{{ r.started_at }}</td>
+          <td>{{ {'complete': 'Complète', 'incrementale': 'Incrémentale', 'reutilisee': 'Rien de nouveau', 'sans_ia': 'Sans IA'}.get(r.mode, r.mode) }}</td>
+          <td class="text-right tabular-nums">{{ r.observations_new }} / {{ r.observations_total }}</td>
+          <td class="text-right tabular-nums">{{ r.tasks if r.tasks is not none else '—' }}</td>
+          <td class="text-right tabular-nums">{% if r.cost_usd %}{{ '%.2f'|format(r.cost_usd) }} ${% else %}0{% endif %}</td></tr>
+          {% if r.note %}<tr><td></td><td colspan="5" class="pb-1 text-ink-500">{{ r.note }}</td></tr>{% endif %}
+        {% else %}<tr><td colspan="6" class="py-2 text-ink-500">Aucune analyse enregistrée.</td></tr>{% endfor %}
+        </tbody>
+      </table>
     </div>
-    <div class="greg-card rounded-xl p-5">
-      <h3 class="text-sm font-bold text-ink-900 mb-2">Modele LLM</h3>
-      <p class="text-xs text-ink-500 mb-3">Claude Sonnet 5.5 avec prompt caching et function calling.</p>
-      <div class="text-sm font-semibold text-ink-900">claude-sonnet-5-5</div>
-      <div class="text-xs text-ink-500 mt-1">Fallback : Haiku 5.5 via LangChain</div>
+    <div class="greg-card rounded-xl p-4">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Ce que les analyses ont changé</h3>
+      {% for c in history.changes %}
+      <div class="text-xs py-1 border-b border-ink-100 last:border-0"><span class="font-semibold {% if c.change == 'creee' %}text-greg-700{% elif c.change == 'retiree' %}text-ink-500{% else %}text-action-700{% endif %}">{{ {'creee': 'Créée', 'modifiee': 'Modifiée', 'retiree': 'Retirée'}.get(c.change, c.change) }}</span> &middot; analyse {{ c.run_id }} &middot; {{ c.title }}</div>
+      {% else %}<p class="text-xs text-ink-500">Rien pour l'instant.</p>{% endfor %}
     </div>
-    <div class="greg-card rounded-xl p-5">
-      <h3 class="text-sm font-bold text-ink-900 mb-2">Observabilite</h3>
-      <p class="text-xs text-ink-500">LangSmith actif si <code class="bg-ink-100 px-1 rounded">LANGSMITH_API_KEY</code> est defini.</p>
+    <div class="greg-card rounded-xl p-4">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Relances préparées</h3>
+      {% for r in history.relances %}
+      <details class="text-xs py-1 border-b border-ink-100 last:border-0"><summary class="cursor-pointer"><span class="font-semibold">{{ r.created_at }}</span> &middot; {{ r.subject }} <span class="text-ink-500">({{ r.status }}, non envoyée)</span></summary><pre class="whitespace-pre-wrap font-sans text-ink-700 mt-1">{{ r.body }}</pre></details>
+      {% else %}<p class="text-xs text-ink-500">Aucune relance préparée.</p>{% endfor %}
     </div>
-    <div class="greg-card rounded-xl p-5">
-      <h3 class="text-sm font-bold text-ink-900 mb-2">Sécurité</h3>
-      <p class="text-xs text-ink-500">Detection prompt injection + redaction secrets + XML strict.</p>
+    <div class="greg-card rounded-xl p-4">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Vocabulaire appris &middot; {{ history.lexicon|length if history.lexicon else 0 }}</h3>
+      <p class="text-xs text-ink-500 mb-2">Noms, logements et tournures repérés par l'IA, réutilisés ensuite par les règles sans nouvel appel.</p>
+      <div class="flex flex-wrap gap-1">
+      {% for e in history.lexicon or [] %}<span class="text-[11px] px-2 py-0.5 rounded bg-ink-100 text-ink-700" title="{{ e.detail }}"><span class="text-ink-500">{{ e.kind|replace('expression_', '« ')|replace('_', ' ') }}{% if 'expression' in e.kind %} »{% endif %}</span> {{ e.value }}</span>{% else %}<span class="text-xs text-ink-500">Rien pour l'instant.</span>{% endfor %}
+      </div>
+    </div>
+    <div class="greg-card rounded-xl p-4">
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Actions de l'équipe</h3>
+      {% set labels = {'transition_done': 'Tâche close', 'transition_doing': 'Passée en cours', 'transition_pending_validation': 'Validation demandée', 'transition_open': 'Rouverte', 'recategorize': 'Priorité modifiée', 'flag_ai': "Erreur de l'IA signalée", 'step_done': 'Sous-tâche cochée', 'step_undone': 'Sous-tâche décochée', 'relance_preparee': 'Relance préparée'} %}
+      {% for a in history.actions %}
+      <div class="text-xs py-1 border-b border-ink-100 last:border-0"><span class="font-semibold">{{ a.created_at }}</span> &middot; {{ a.actor }} &middot; {{ labels.get(a.action, a.action) }}{% if a.title %} &middot; <span class="text-ink-500">{{ a.title }}</span>{% endif %}</div>
+      {% else %}<p class="text-xs text-ink-500">Aucune action enregistrée.</p>{% endfor %}
     </div>
   </div>
-</div> {# fin tab-reglages #}
+</div> {# fin tab-historique #}
 
 <footer class="mt-16 pt-6 border-t border-ink-100 flex items-center justify-between text-xs text-ink-400">
     <div class="flex items-center gap-2">
@@ -520,12 +544,25 @@
         <div class="flex gap-2 text-xs py-1"><span class="font-bold text-ink-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Départ {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.id }}</span></span></div>
         {% endfor %}
         {% for e in day.arrivees %}
-        <div class="flex gap-2 text-xs py-1"><span class="font-bold text-greg-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Arrivée {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.nb }} pers. · {{ e.id }}</span></span></div>
+        <button class="side-link flex gap-2" onclick="filterText('{{ e.logement.split(' ')[1]|lower|e if e.logement.split(' ')|length > 1 else e.logement|lower|e }}')" title="Voir les tâches liées à ce logement"><span class="font-bold text-greg-700 w-10 shrink-0">{{ e.heure }}</span><span class="text-ink-800">Arrivée {{ e.logement }}<span class="block text-[10px] text-ink-500">{{ e.voyageur }} · {{ e.nb }} pers. · {{ e.id }}</span></span></button>
         {% endfor %}
       {% else %}
         <div class="text-xs text-ink-500">Aucune arrivée ni départ au planning.</div>
       {% endif %}
     </div>
+
+    {% if pending %}
+    <div class="mini-card">
+      <div class="mini-card-title">À relancer &middot; {{ pending|length }}</div>
+      {% for r in pending %}
+      <button {% if r.task_hash %}onclick="focusHash('{{ r.task_hash }}')"{% else %}disabled{% endif %} class="side-link">
+        <span class="font-bold text-action-700">{{ r.to.split(' ')[0] }}</span>
+        <span class="text-ink-500">{{ r.status }}, demande du {{ r.since[8:10] }}/{{ r.since[5:7] }} {{ r.since[11:16] }}</span>
+        <span class="block text-ink-800 leading-snug">« {{ r.text|truncate(80) }} »</span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endif %}
 
     {% if deadlines %}
     <div class="mini-card">
@@ -690,6 +727,15 @@ async function setState(btn, newState) {
     showToast(`Etat : ${labels[newState]}`, 'info');
     setTimeout(() => location.reload(), 400);
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
+}
+
+async function dropCard(event, col) {
+  event.preventDefault();
+  col.classList.remove('over');
+  const hash = event.dataTransfer.getData('text/plain');
+  const card = document.querySelector(`.kcard[data-item-hash="${hash}"]`);
+  if (!card || card.parentNode === col) return;
+  await setState(card.querySelector('.item-title, button'), col.dataset.state);
 }
 
 async function changeCategory(el, newCategory) {
@@ -970,6 +1016,15 @@ async function toggleStep(box, index) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     update();
   } catch (e) { box.checked = !box.checked; showToast(`Non enregistré : ${e.message}`, 'error'); }
+}
+
+function filterText(text) {
+  switchTab(null, 'dashboard');
+  document.getElementById('f-person').value = '';
+  document.getElementById('search').value = text;
+  setCat('all');
+  const n = [...document.querySelectorAll('.section-block article')].filter(a => a.style.display !== 'none').length;
+  showToast(n ? `${n} tâche(s) liée(s) à « ${text} »` : `Aucune tâche liée à « ${text} »`, 'info');
 }
 
 function filterPerson(name) {

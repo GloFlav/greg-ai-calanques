@@ -56,7 +56,7 @@ def normalize_whatsapp_text(f: RawFile, idx: int) -> list[Observation]:
     for i, m in enumerate(msgs):
         out.append(Observation(
             obs_id=f"wa-{idx}-{i}",
-            source_file=str(f.path.name),
+            source_file=f"{f.path.parent.name}/{f.path.name}",
             source_type="whatsapp",
             timestamp=_norm_ts(m.get("timestamp_raw")),
             sender=m.get("sender"),
@@ -234,6 +234,42 @@ def normalize_all(files: list[RawFile], verbose: bool = True) -> list[Observatio
                 observations.extend(normalize_whatsapp_text(f, idx))
             else:
                 observations.append(normalize_text_file(f, idx))
+    return _stable_ids(_dedupe_messages(observations))
+
+
+def _dedupe_messages(observations: list[Observation]) -> list[Observation]:
+    """Une meme discussion WhatsApp peut etre exportee deux fois (fichier seul et zip).
+
+    Deux messages identiques (meme auteur, meme horodatage, meme texte) ne sont gardes qu'une fois.
+    """
+    seen: set[tuple] = set()
+    out: list[Observation] = []
+    for o in observations:
+        if o.source_type == "whatsapp":
+            key = (o.sender, o.timestamp, o.text)
+            if key in seen:
+                continue
+            seen.add(key)
+        out.append(o)
+    return out
+
+
+def _stable_ids(observations: list[Observation]) -> list[Observation]:
+    """Identifiants derives du contenu (fichier, horodatage, auteur, texte).
+
+    Un message garde le meme identifiant d'une analyse a l'autre, meme si de nouveaux
+    fichiers ou messages arrivent : c'est ce qui permet l'analyse incrementale.
+    """
+    import hashlib
+    counts: dict[str, int] = {}
+    for o in observations:
+        digest = hashlib.sha1(
+            f"{o.source_file}|{o.timestamp}|{o.sender}|{o.text}".encode("utf-8")
+        ).hexdigest()[:8]
+        n = counts.get(digest, 0)
+        counts[digest] = n + 1
+        prefix = o.obs_id.split("-")[0]
+        o.obs_id = f"{prefix}-{digest}" + (f"-{n}" if n else "")
     return observations
 
 

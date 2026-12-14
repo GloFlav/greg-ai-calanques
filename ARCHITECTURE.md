@@ -154,6 +154,14 @@ zip Calanques & Co
 
 **Middlewares** : rate limiting 3 tiers, CSRF double-submit cookie, session cookie signé.
 
+### 12. Requêtes et règles sans IA (`src/queries.py`, `src/cross_check.py`)
+
+**Goal** : tout ce qui se calcule ne coûte aucun token. Doubles réservations, planning du jour, demandes restées sans réponse, absences annoncées, salutations écartées, réponses courtes classées, lexique appris.
+
+### 13. Historique et analyse incrémentale (`src/db.py`, `main.py`)
+
+**Goal** : l'IA ne relit pas l'historique. Tables `observation` (identifiant stable par message), `analysis_run`, `task_history`, `relance`, `transcription`, `lexicon`. Une analyse est complète, incrémentale (nouveaux messages + tâches existantes) ou réutilisée (rien de nouveau, aucun appel).
+
 ## Flux de données complet
 
 ```

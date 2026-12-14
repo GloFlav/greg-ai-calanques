@@ -137,7 +137,8 @@ def filter_files_by_filename_date(
     out: list[RawFile] = []
     for f in files:
         dt = extract_date_from_filename(f.path.name)
-        if dt is None:
+        if dt is None or f.kind == "audio":
+            # Les vocaux sont transcrits en local (gratuit) : on les garde tous, les anciens servent de contexte.
             out.append(f)
             continue
         if dt >= since:

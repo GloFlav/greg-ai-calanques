@@ -1,0 +1,251 @@
+"""Ce qui se calcule par requete ne passe pas par l'IA.
+
+Les observations sont historisees dans SQLite (table `observation`). Ce module repond a des
+questions factuelles par requete : qui attend une reponse depuis quand, donc qui relancer.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+from .db import DEFAULT_DB_PATH, init_db
+
+
+def pending_requests(since_iso: str, db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Questions posees dans un groupe WhatsApp a une personne nommee, restees sans reponse.
+
+    Regle : un message contient "?" et le prenom d'un membre du meme groupe ; ce membre n'a
+    rien ecrit dans ce groupe apres le message. On garde la demande la plus ancienne par
+    couple (demandeur, destinataire) et on compte les rappels deja faits.
+    """
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        members = conn.execute(
+            "SELECT source_file, sender, MAX(ts) AS last_ts FROM observation "
+            "WHERE source_type = 'whatsapp' AND sender IS NOT NULL AND sender NOT LIKE '+%' "
+            "GROUP BY source_file, sender"
+        ).fetchall()
+        by_chat: dict[str, dict[str, tuple[str, str]]] = {}
+        for m in members:
+            first = (m["sender"] or "").split(" ")[0]
+            if len(first) >= 3:
+                by_chat.setdefault(m["source_file"], {})[first.lower()] = (m["sender"], m["last_ts"])
+
+        questions = conn.execute(
+            "SELECT obs_id, source_file, sender, ts, text FROM observation "
+            "WHERE source_type = 'whatsapp' AND ts >= ? AND text LIKE '%?%' ORDER BY ts",
+            (since_iso,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    pending: dict[tuple[str, str, str], dict] = {}
+    for q in questions:
+        text_low = (q["text"] or "").lower()
+        for first, (full_name, last_ts) in by_chat.get(q["source_file"], {}).items():
+            if full_name == q["sender"] or first not in text_low.replace(",", " ").replace("?", " ").split():
+                continue
+            status = "sans réponse"
+            if last_ts and last_ts > q["ts"]:
+                # La personne a ecrit apres la question : la demande reste ouverte seulement
+                # si sa reponse dit qu'elle ne peut pas ("je peux pas, je suis occupe").
+                c2 = sqlite3.connect(str(db_path))
+                try:
+                    replies = [r[0] for r in c2.execute(
+                        "SELECT text FROM observation WHERE source_file = ? AND sender = ? AND ts > ? ORDER BY ts LIMIT 3",
+                        (q["source_file"], full_name, q["ts"]),
+                    )]
+                finally:
+                    c2.close()
+                if not replies or classify_reply(replies[0]) != "indisponible":
+                    continue
+                status = "a répondu qu'il n'est pas disponible"
+            key = (q["sender"], full_name, (q["text"] or "")[:60])
+            if any(k[0] == q["sender"] and k[1] == full_name and e["since"] == q["ts"] for k, e in pending.items()):
+                continue  # meme message present dans deux exports
+            entry = pending.setdefault(key, {
+                "to": full_name, "by": q["sender"], "since": q["ts"], "text": q["text"],
+                "obs_ids": [], "count": 0, "chat": q["source_file"].split("/")[0], "status": status,
+            })
+            entry["obs_ids"].append(q["obs_id"])
+            entry["count"] += 1
+    return sorted(pending.values(), key=lambda e: e["since"])
+
+
+import re
+
+_SMALL_TALK = re.compile(
+    r"^\W*(bonjour|bonsoir|salut|hello|good (morning|evening|night)|merci|thanks|thank you|"
+    r"bon app[eé]tit|bonne (journ[eé]e|soir[eé]e|nuit)|bon courage|bon week-?end)"
+    r"(\s+(à|a|to)?\s*(tous|toutes|tout le monde|everyone|all|l'[eé]quipe))?"
+    r"(\s+pour aujourd'hui)?[\s\W]*$",
+    re.I,
+)
+
+
+def is_small_talk(text: str) -> bool:
+    """Salutation ou remerciement sans contenu : ne merite ni tache ni appel IA.
+
+    Volontairement etroit : un "ok" ou un pouce peut valoir validation, on ne l'ecarte pas.
+    """
+    text = (text or "").strip()
+    return bool(text) and len(text) <= 60 and "?" not in text and bool(_SMALL_TALK.match(text))
+
+
+# --- Reponses courtes : classees par regles, sans IA -------------------------------------
+
+_REPLY_RULES = [
+    ("indisponible", re.compile(r"\b(je (ne )?peux pas|j'peux pas|pas dispo|indisponible|(?:suis|est|encore|trop)\s+(?:encore\s+)?occup[ée]e?|d[ée]bord[ée]e?|"
+                                r"pas le temps|je suis off|en cong[ée]s?|can'?t|busy)\b", re.I)),
+    ("fait", re.compile(r"(\b(done|fait|faite|fini|finie|termin[ée]e?|r[ée]gl[ée]e?|c'est bon|c bon|"
+                        r"r[ée]cup[ée]r[ée]e?s?|envoy[ée]e?|pay[ée]e?)\b|✅)", re.I)),
+    ("en_cours", re.compile(r"\b(en cours|je m'en occupe|je m en occupe|je g[èe]re|j'y vais|j y vais|"
+                            r"je regarde|on it|je fais [çc]a|je le fais)\b", re.I)),
+    ("bien_recu", re.compile(r"(\b(ok|okay|d'?accord|dacodac|dac|[çc]a marche|bien re[çc]u|not[ée]|entendu|"
+                             r"pas de souci|fais voir|fait voir|donne|vu)\b|👍)", re.I)),
+]
+
+REPLY_LABELS = {"fait": "fait", "en_cours": "en cours", "indisponible": "indisponible", "bien_recu": "bien reçu"}
+
+
+def classify_reply(text: str) -> str | None:
+    """Classe une reponse courte : fait, en_cours, indisponible, bien_recu. None si ce n'en est pas une.
+
+    L'ordre compte : "je peux pas le faire" est une indisponibilite, pas un "fait".
+    Seuls les messages courts sont classes ; un long message part a l'analyse.
+    """
+    text = (text or "").strip()
+    if not text or len(text) > 90 or "?" in text:
+        return None
+    for label, pattern in _REPLY_RULES:
+        if pattern.search(text):
+            return label
+    # Expressions apprises : reperees par l'IA lors d'une analyse, puis rangees dans le lexique.
+    low = text.lower()
+    for kind, value in learned_expressions():
+        if value and value in low:
+            return kind.replace("expression_", "")
+    return None
+
+
+_LEXICON_KINDS = {"personne", "logement", "prestataire", "expression_fait", "expression_en_cours",
+                  "expression_indisponible", "expression_bien_recu"}
+
+_LEXICON_SCHEMA = """
+CREATE TABLE IF NOT EXISTS lexicon (
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    detail TEXT,
+    first_run_id INTEGER,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (kind, value)
+);
+"""
+
+
+def _lexicon_conn(db_path: Path) -> sqlite3.Connection:
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.executescript(_LEXICON_SCHEMA)
+    return conn
+
+
+def learn(entries: list[dict], run_id: int | None = None, db_path: Path = DEFAULT_DB_PATH) -> int:
+    """Range dans le lexique ce que l'IA a identifie (personnes, logements, prestataires, expressions).
+
+    Ce qui est deja connu n'est pas reecrit. Les expressions servent ensuite a classify_reply,
+    donc la meme tournure n'a plus besoin de l'IA.
+    """
+    conn = _lexicon_conn(db_path)
+    added = 0
+    try:
+        for e in entries or []:
+            kind = str(e.get("kind", "")).strip().lower()
+            value = str(e.get("value", "")).strip()
+            if kind not in _LEXICON_KINDS or not (2 <= len(value) <= 60):
+                continue
+            if kind.startswith("expression_"):
+                value = value.lower()
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO lexicon (kind, value, detail, first_run_id) VALUES (?, ?, ?, ?)",
+                (kind, value, str(e.get("detail", ""))[:120], run_id),
+            )
+            added += cur.rowcount
+        conn.commit()
+    finally:
+        conn.close()
+    return added
+
+
+def lexicon(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    conn = _lexicon_conn(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        return [dict(r) for r in conn.execute("SELECT kind, value, detail, first_run_id FROM lexicon ORDER BY kind, value")]
+    finally:
+        conn.close()
+
+
+def learned_expressions(db_path: Path = DEFAULT_DB_PATH) -> list[tuple[str, str]]:
+    try:
+        return [(e["kind"], e["value"]) for e in lexicon(db_path) if e["kind"].startswith("expression_")]
+    except Exception:
+        return []
+
+
+# --- Absences annoncees dans les messages -------------------------------------------------
+
+_OFF_DAY = re.compile(r"\b(?:serai|suis|sera)\s+off\s+(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)?\s*(\d{1,2})(?:/(\d{1,2}))?", re.I)
+_LEAVE = re.compile(r"cong[ée]s?\s+du\s+(\d{1,2})/(\d{1,2})\s+au\s+(\d{1,2})/(\d{1,2})", re.I)
+
+
+def absences(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Absences declarees par les personnes elles-memes ("je serai off vendredi 11", "conges du 21/12 au 03/01")."""
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT obs_id, sender, ts, text FROM observation WHERE source_type = 'whatsapp' "
+            "AND (text LIKE '%off %' OR text LIKE '%cong%') AND sender IS NOT NULL ORDER BY ts"
+        ).fetchall()
+    finally:
+        conn.close()
+    out: dict[tuple, dict] = {}
+    for r in rows:
+        month = (r["ts"] or "0000-00")[5:7]
+        text = r["text"] or ""
+        if not re.search(r"\b(je|j')", text, re.I):
+            continue  # on ne retient que ce que la personne dit d'elle-meme
+        for m in _OFF_DAY.finditer(text):
+            day, mon = m.group(1), m.group(2) or month
+            label = f"{int(day):02d}/{int(mon):02d}"
+            out[(r["sender"], label, label)] = {"person": r["sender"], "from": label, "to": label, "kind": "off", "obs_id": r["obs_id"]}
+        for m in _LEAVE.finditer(text):
+            d1, m1, d2, m2 = (int(x) for x in m.groups())
+            a, b = f"{d1:02d}/{m1:02d}", f"{d2:02d}/{m2:02d}"
+            out[(r["sender"], a, b)] = {"person": r["sender"], "from": a, "to": b, "kind": "congés", "obs_id": r["obs_id"]}
+    return list(out.values())
+
+
+def team(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Membres vus dans les groupes WhatsApp, avec leur activite et leurs absences annoncees."""
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT sender, COUNT(*) AS n, MAX(ts) AS last_ts FROM observation "
+            "WHERE source_type = 'whatsapp' AND sender IS NOT NULL AND sender NOT LIKE '+%' "
+            "AND source_file LIKE '%quipe Terrain%' GROUP BY sender ORDER BY n DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+    off = absences(db_path)
+    return [{
+        "name": r["sender"], "messages": r["n"], "last_ts": r["last_ts"],
+        "absences": [a for a in off if a["person"] == r["sender"]],
+    } for r in rows if " " in (r["sender"] or "") and "quipe" not in r["sender"]]

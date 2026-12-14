@@ -228,8 +228,8 @@ async def api_draft_mail(item_hash_val: str, request: Request, _=Depends(_requir
     except Exception:
         body = {}
     item = body.get("item") or {}
-    if item_hash(item.get("title", ""), item.get("category", "")) != item_hash_val:
-        raise HTTPException(status_code=400, detail="hash ne matche pas")
+    if (item.get("item_hash") or item.get("task_id")) != item_hash_val:
+        raise HTTPException(status_code=400, detail="La tache ne correspond pas a l'identifiant")
 
     obs_index = _load_observations_index()
     sources = [obs_index[sid] for sid in item.get("source_ids", []) if sid in obs_index]
@@ -240,8 +240,14 @@ async def api_draft_mail(item_hash_val: str, request: Request, _=Depends(_requir
         logger.error(f"Erreur draft mail : {e}")
         raise HTTPException(status_code=500, detail=f"Erreur generation : {e}")
 
-    log_action("draft_generated", item_hash_val, {"subject": draft.get("subject", "")[:100]})
-    return draft
+    from src.db import add_relance
+    relance_id = add_relance(
+        item_hash_val, draft.get("to", "") or body.get("to", ""), draft.get("subject", ""),
+        draft.get("body", ""), actor=_current_user(request),
+    )
+    log_action("relance_preparee", item_hash_val, {"relance_id": relance_id, "subject": draft.get("subject", "")[:100]},
+               actor=_current_user(request))
+    return {**draft, "relance_id": relance_id}
 
 
 @app.post("/api/items/{item_hash_val}/confirm-send")

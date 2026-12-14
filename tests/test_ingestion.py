@@ -50,3 +50,16 @@ def test_summarize_inventory():
     assert summary["total_files"] == 3
     assert summary["by_kind"]["audio"] == 1
     assert summary["by_kind"]["image"] == 2
+
+
+def test_messages_en_double_dedoublonnes_et_identifiants_stables():
+    from src.normalization import Observation, _dedupe_messages, _stable_ids
+    def obs(file, text):
+        return Observation("wa-1-0", file, "whatsapp", "09/12/2026 14:06", "Sabrina Benali", None, text)
+    a = _stable_ids(_dedupe_messages([obs("Karim/_chat.txt", "Karim tu as vu pour Volta ?"),
+                                      obs("_chat 2.txt", "Karim tu as vu pour Volta ?"),
+                                      obs("Karim/_chat.txt", "Autre message")]))
+    assert len(a) == 2
+    b = _stable_ids(_dedupe_messages([obs("Karim/_chat.txt", "Nouveau message arrivé avant"),
+                                      obs("Karim/_chat.txt", "Karim tu as vu pour Volta ?")]))
+    assert a[0].obs_id == b[1].obs_id

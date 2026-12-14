@@ -77,6 +77,7 @@ def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
             })
 
     return {
+        "task_id": str(item.get("task_id") or "").strip()[:32] or None,
         "ai_steps": steps,
         "title": title,
         "category": category,

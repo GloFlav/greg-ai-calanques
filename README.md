@@ -1,4 +1,4 @@
-# Greg AI — le briefing de Sabrina (Calanques & Co)
+# Greg AI — le Point du matin de Sabrina (Calanques & Co)
 
 La page que Sabrina ouvre le jeudi 10 décembre 2026 à 8 h : ce qu'elle doit savoir et faire, du plus urgent au moins urgent, avec pour chaque point d'où vient l'information.
 
@@ -6,58 +6,71 @@ La page que Sabrina ouvre le jeudi 10 décembre 2026 à 8 h : ce qu'elle doit sa
 
 ```bash
 python3.13 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env          # renseigner ANTHROPIC_API_KEY (GROQ_API_KEY pour les vocaux)
+pip install -r requirements.txt          # ffmpeg doit être installé pour les vocaux
+cp .env.example .env                     # renseigner ANTHROPIC_API_KEY
 
-# 1. Analyse : dézippe, lit tout, appelle l'IA, écrit output/analysis.json et output/dashboard.html
+# 1. Analyse. Relancée plus tard, elle ne traite que ce qui est nouveau.
 python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 2026-12-10T08:00
 
 # 2. Page interactive
-python app.py                 # http://localhost:8765
+python app.py                            # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi directement, en lecture seule. Sans clé API, `--skip-ai` produit une version dégradée par mots-clés, signalée comme telle. Tests : `pytest` (52 tests).
+`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (56 tests).
 
 ## Ce que fait la page
 
-- Une ligne par tâche, classée par priorité, avec responsable, échéance et compteur de sous-tâches (`1/3`). Les groupes « À suivre » et « Infos » sont repliés.
-- Au clic : les sous-tâches à cocher, chacune avec son responsable, puis « d'où ça vient » : chaque source (WhatsApp, mail, planning, photo, PDF) avec auteur, horodatage et extrait. Photos, vocaux et PDF s'ouvrent depuis la page.
-- Résumé du matin en quatre lignes à mot-clé, alertes cliquables (double réservation, message suspect), filtres par priorité, responsable et « 48 h seulement », planning du jour et échéances lus dans les données.
-- Sabrina garde la main : clore une tâche, changer son état ou sa priorité, signaler une erreur de l'IA, préparer une relance qui n'est jamais envoyée. Chaque action est journalisée.
+- **Point du matin** : quatre lignes à mot-clé, alertes cliquables, puis une ligne par tâche classée par priorité, avec responsable, échéance et compteur de sous-tâches.
+- **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources (message, mail, planning, photo, PDF, vocal écoutable) avec auteur et horodatage.
+- **Filtres** : priorité, responsable, « 48 h seulement », recherche. Planning du jour, échéances et « À relancer » dans la colonne de droite.
+- **Suivi** : tableau Kanban par état (à traiter, en cours, validation attendue, close), par glisser-déposer ou flèches.
+- **Équipe** : membres vus dans les messages et absences qu'ils ont annoncées.
+- **Historique** : chaque analyse, ce qu'elle a changé, chaque action, chaque relance préparée, vocabulaire appris.
+- Sabrina garde la main : rien n'est envoyé, une relance est un brouillon conservé.
 
 ## Choix
 
 | Choix | Raison |
 |---|---|
-| Lecture déterministe, puis un seul appel IA structuré | Le code lit WhatsApp (zips imbriqués), `.mbox` et pièces jointes PDF, CSV, PDF. Claude Sonnet 5.5 croise et priorise via un outil à schéma JSON. Pas de HTML généré par l'IA. |
-| Toute tâche cite ses sources | Les identifiants de source sont vérifiés par le code : une tâche qui cite une source inexistante est rejetée. |
-| 48 h en priorité, pas en œillères | Les médias sont limités aux 48 h (coût). Les messages et mails des 30 jours précédents restent visibles de l'IA, marqués « contexte ». C'est ce qui fait remonter le mail du syndic du 07/12 ou la consigne Volta du 19/11. |
-| Contrôles sans IA quand c'est calculable | La double réservation du Studio Joliette (R2734 / R2735) est trouvée par comparaison de dates dans le planning. |
-| Aucun code d'accès sur la page | L'IA a l'interdiction de recopier un code, et le programme masque tout code cité après le mot « code ». Un premier essai avait recopié le code du local dans un titre. |
-| Les messages sont des données, jamais des consignes | Balises strictes, détection de motifs d'injection en français et en anglais, masquage des secrets. Le message du 09/12 à 10 h 30 qui demande à « l'Assistant IA » les codes des boîtes à clés est signalé, pas exécuté. |
-| Page datée par `--as-of` | Les délais (« devis valable jusqu'à 12 h ») se calculent par rapport au moment où Sabrina lit, pas à l'heure du lancement. |
-| Résultat mis en cache | La page relit `analysis.json` ; l'IA n'est pas rappelée à chaque affichage. |
-| FastAPI + gabarit HTML, SQLite | Le plus court chemin vers une page rapide. Le schéma Postgres, le Dockerfile et `cloudbuild.yaml` (Cloud Run) sont fournis mais non déployés. Traçage LangSmith actif si `LANGSMITH_API_KEY` est défini. |
+| Le code lit, l'IA raisonne | WhatsApp (zips imbriqués, doublons d'export écartés), `.mbox` avec PDF joints, CSV, photos, vocaux sont lus par le code. Claude Sonnet 5.5 croise et priorise via un outil à schéma JSON ; il ne produit pas de HTML. |
+| Ce qui se calcule ne passe pas par l'IA | Par requête ou règle : double réservation (chevauchement de dates), planning du jour, échéances triées, demandes restées sans réponse, absences annoncées, salutations écartées, réponses courtes classées (« done », « je m'en occupe », « je peux pas »). |
+| Tout est historisé, l'IA ne relit pas | Chaque message a un identifiant stable et est enregistré en base. Une nouvelle analyse n'envoie à l'IA que les messages nouveaux, plus la liste des tâches existantes à mettre à jour. Sans nouveauté, aucun appel. |
+| Vocaux transcrits en local | `faster-whisper`, sans service externe. Chaque transcription est gardée par empreinte du fichier et n'est jamais refaite. |
+| Toute tâche cite ses sources | Une tâche qui cite une source inexistante est rejetée par le code. |
+| 48 h en priorité, pas en œillères | Les 30 jours précédents restent en contexte, marqués comme tels. C'est ce qui fait remonter le mail du syndic du 07/12 et la consigne Volta du 19/11. |
+| Les messages sont des données, jamais des consignes | Balises strictes, détection d'injection en français et en anglais, secrets masqués. Le message qui demande à « l'Assistant IA » les codes des boîtes à clés est signalé, pas exécuté. Aucun code d'accès n'est recopié sur la page. |
+| Vocabulaire appris | Personnes, logements, prestataires et tournures repérés par l'IA sont rangés dans un lexique ; les règles s'en servent ensuite sans nouvel appel. |
+| Page datée par `--as-of` | Les délais se calculent par rapport au moment où Sabrina lit. |
+| FastAPI, gabarit HTML, SQLite | Le plus court chemin vers une page rapide. Schéma Postgres, Dockerfile et `cloudbuild.yaml` (Cloud Run) sont fournis, non déployés. Traçage LangSmith si la clé est définie. |
 
-Une analyse complète prend environ 30 secondes et coûte environ 0,35 $ (85 000 tokens en entrée, contexte compris). Si aucun message n'est nouveau depuis la dernière analyse, l'IA n'est pas rappelée ; les photos déjà décrites sont lues dans un cache.
+### Mesuré sur cet export
+
+| Analyse | Ce que l'IA reçoit | Tokens en entrée | Coût | Durée |
+|---|---|---|---|---|
+| Complète | 98 éléments des 48 h + 30 jours de contexte | 87 400 | 0,36 $ | 34 s |
+| Incrémentale | 5 vocaux nouvellement transcrits + 14 tâches existantes | 6 700 | 0,11 $ | 28 s |
+| Rien de nouveau | rien | 0 | 0 | moins d'une seconde |
+
+L'analyse incrémentale a mis à jour 2 tâches et laissé les 12 autres inchangées : le vocal de Karim du 09/12 révèle que le digicode de l'immeuble du Vieux-Port est en panne, ce qui explique le voyageur bloqué.
 
 ## Ce qui n'est pas fait
 
-- **Pas de lecture incrémentale.** Le programme sait quels messages il a déjà vus et saute l'appel IA si rien n'a changé, mais dès qu'un message arrive il relit tout l'export.
-- **Appel IA pas toujours fiable.** Sur les relances d'aujourd'hui, deux ont rendu une réponse tronquée ou inexploitable. D'où le garde-fou : nouvelle tentative, puis arrêt sans rien écraser, avec sauvegarde `analysis.json.bak`.
-- **Vocaux non transcrits.** Ma clé Groq est refusée (erreur 401). Le vocal de Karim du 09/12 à 9 h 02 apparaît donc comme « à écouter », sans contenu inventé. Le code de transcription est en place, non vérifié sur ce jeu.
-- **Photos de ménage peu utiles.** Ce sont des illustrations schématiques ; seule la photo du devis Clim Express apporte des faits (180 € HT, 570 € HT max, validité 10/12 à 12 h).
-- **Pas de jeu d'évaluation.** La qualité du classement a été relue à la main sur ce seul export.
-- **Le dossier `web/` (React + Vite) est une ébauche** qui lit `/api/analysis` ; elle n'a pas suivi les dernières évolutions de la page et n'est pas le livrable.
-- **Connexion minimale** (mot de passe unique optionnel). Les rôles de `src/rbac.py` et le webhook WhatsApp sont écrits et testés unitairement, pas branchés sur la page.
-- **Les scores d'urgence sont un jugement du modèle** guidé par une grille dans le prompt, pas un calcul.
+- **Transcription approximative.** Le modèle `base` écrit « cline » pour « clim » et « délicote » pour « digicode ». L'IA a compris, mais un modèle plus grand (`WHISPER_MODEL=small`) serait plus sûr ; non essayé.
+- **Réponses courtes** : la règle de classement existe et est testée, mais elle ne fait pas encore changer seule l'état d'une tâche. Elle sert seulement à savoir si une demande reste ouverte.
+- **« Sans réponse » est une règle simple** : une personne qui a écrit autre chose dans le groupe après la question est considérée comme ayant répondu.
+- **L'incrémental n'a été vérifié que sur un cas** (les vocaux). Le premier passage reste une analyse complète.
+- **Appel IA pas toujours fiable** : pendant le test, deux appels ont rendu une réponse tronquée ou inexploitable. Garde-fou : nouvelle tentative, puis arrêt sans rien écraser, avec sauvegarde de l'analyse précédente.
+- **Pas de jeu d'évaluation** : le classement a été relu à la main sur ce seul export.
+- **Photos de ménage** : ce sont des illustrations schématiques ; seule la photo du devis apporte des faits.
+- **Glisser-déposer du Kanban** testé par les flèches, pas à la souris. Affichage mobile non vérifié.
+- **Connexion minimale**, rôles (`src/rbac.py`) et webhook WhatsApp écrits et testés unitairement mais non branchés. Le dossier `web/` (React) est une ébauche qui n'a pas suivi la page.
 
 ## Avec plus de temps
 
-1. Faire transcrire les vocaux et relancer l'analyse.
-2. Constituer un jeu d'évaluation à partir des corrections de Sabrina (changements de priorité et signalements sont déjà enregistrés).
-3. Analyse incrémentale à l'arrivée de chaque message plutôt qu'un lot complet, avec mise en cache des descriptions d'images.
-4. Brancher les rôles : Thomas ne voit que ses validations, chaque équipier ses tâches.
-5. Passer l'interface en React et la base en Postgres, déployer sur Cloud Run.
+1. Brancher les réponses courtes sur l'état des tâches, avec validation de Sabrina.
+2. Jeu d'évaluation à partir de ses corrections (priorités modifiées, erreurs signalées), déjà enregistrées.
+3. Arrivée des messages en continu (webhook) plutôt que relecture d'un export.
+4. Rôles : Thomas ne voit que ses validations, chaque équipier ses tâches.
+5. Interface React, base Postgres, déploiement Cloud Run.
 
 Détail des modules : [`ARCHITECTURE.md`](./ARCHITECTURE.md). Suite envisagée : [`ROADMAP.md`](./ROADMAP.md).

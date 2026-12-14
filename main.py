@@ -56,7 +56,7 @@ def main():
         help="Date ISO (YYYY-MM-DD ou YYYY-MM-DDTHH:MM) : garde les observations >= cette date. "
              "Si absent, aucun filtre. Les CSV et PDF de reference sont toujours conserves.",
     )
-    parser.add_argument("--force", action="store_true", help="Relance l'IA meme si aucune observation n'est nouvelle.")
+    parser.add_argument("--full", action="store_true", help="Force une analyse complete (l'IA relit tout le contexte).")
     parser.add_argument(
         "--context-days",
         type=int,
@@ -148,7 +148,7 @@ def main():
         context_since = since_dt - timedelta(days=args.context_days)
         context = [
             o for o in filter_recent(observations, since=context_since)
-            if o.obs_id not in recent_ids and o.source_type in {"whatsapp", "email", "text"}
+            if o.obs_id not in recent_ids and o.source_type in {"whatsapp", "email", "text", "audio"}
         ]
         for o in context:
             o.meta["window"] = "contexte"
@@ -166,29 +166,38 @@ def main():
 
     save_observations_json(observations, args.observations_out)
 
-    # Etape 3c : memoire de lecture. On sait quelles observations ont deja ete vues,
-    # et si rien n'a change depuis la derniere analyse on ne rappelle pas l'IA.
-    import hashlib
-    seen_path = Path(args.analysis_out).parent / "seen_observations.json"
-    def _fp(o):
-        return hashlib.sha256(f"{o.obs_id}|{o.timestamp}|{o.text}".encode("utf-8")).hexdigest()[:16]
-    current = {_fp(o): o.obs_id for o in observations}
-    try:
-        seen = set(json.loads(seen_path.read_text(encoding="utf-8")))
-    except Exception:
-        seen = set()
-    new_ids = [oid for fp, oid in current.items() if fp not in seen]
-    logger.info(f"Memoire de lecture : {len(new_ids)} observation(s) nouvelle(s), {len(current) - len(new_ids)} deja lue(s)")
+    # Etape 3c : historique. Les observations sont en base ; on sait lesquelles sont nouvelles.
+    from src.db import (
+        known_observation_ids, start_run, finish_run, store_observations, record_task_history, item_hash,
+    )
+    from src.normalization import _parse_any_timestamp
+    known_ids = known_observation_ids()
+    new_obs = [o for o in observations if o.obs_id not in known_ids]
+    from src.queries import is_small_talk
+    chatter = [o for o in new_obs if o.source_type == "whatsapp" and is_small_talk(o.text)]
+    substantive_new = [o for o in new_obs if o not in chatter]
     previous = None
     if Path(args.analysis_out).exists():
         try:
             previous = json.loads(Path(args.analysis_out).read_text(encoding="utf-8"))
         except Exception:
             previous = None
-    reuse = (
-        previous is not None and previous.get("items") and not new_ids
-        and previous.get("as_of") == (args.as_of or previous.get("as_of")) and not use_mock and not args.force
+    has_previous = bool(previous and previous.get("items") and all(i.get("task_id") for i in previous["items"]))
+    if use_mock:
+        mode = "sans_ia"
+    elif has_previous and not substantive_new and not args.full:
+        mode = "reutilisee"
+    elif has_previous and known_ids and len(new_obs) < len(observations) and not args.full:
+        mode = "incrementale"
+    else:
+        mode = "complete"
+    logger.info(
+        f"Historique : {len(new_obs)} observation(s) nouvelle(s) dont {len(chatter)} simple(s) salutation(s), "
+        f"{len(observations) - len(new_obs)} deja lue(s). "
+        f"Analyse {mode}."
     )
+    run_id = start_run(mode, args.as_of, len(observations), len(new_obs))
+    reuse = mode == "reutilisee"
 
     # Etape 4 : analyse IA ou mock
     # Chaine de fallback : Anthropic SDK + Sonnet 5.5 (primaire)
@@ -199,6 +208,19 @@ def main():
     if reuse:
         logger.info("Rien de nouveau depuis la derniere analyse : resultat reutilise, aucun appel IA.")
         analysis_result = previous
+        analysis_result.pop("usage", None)
+    elif mode == "incrementale":
+        from src.analysis import analyze
+        logger.info(f"Analyse incrementale : l'IA recoit {len(substantive_new)} nouvelle(s) observation(s) et {len(previous['items'])} taches existantes.")
+        analysis_result = analyze(
+            substantive_new, cost_tracker=cost_tracker, as_of=args.as_of,
+            previous_tasks=previous["items"], extra_known_ids=known_ids,
+            known_lexicon=[{"kind": e["kind"], "value": e["value"]} for e in __import__("src.queries", fromlist=["lexicon"]).lexicon()],
+        )
+        for key in ("window", "cross_check_report"):
+            analysis_result.setdefault(key, previous.get(key))
+        if not analysis_result.get("headlines"):
+            analysis_result["headlines"] = previous.get("headlines", [])
     elif use_mock:
         logger.info("Mode MOCK DYNAMIQUE : regles keywords sur les observations reelles.")
         analysis_result = build_mock_items(observations, pivot=since_dt)
@@ -247,8 +269,28 @@ def main():
     except Exception as e:
         logger.warning(f"Cross-check code echoue : {e}")
 
-    analysis_result["new_observation_ids"] = new_ids if seen else []
-    seen_path.write_text(json.dumps(sorted(seen | set(current)), indent=0), encoding="utf-8")
+    # Identifiant stable par tache, puis historique de ce que cette analyse a change.
+    for item in analysis_result["items"]:
+        if not item.get("task_id"):
+            item["task_id"] = item_hash(item["title"], item.get("ai_category") or item["category"])
+    previous_by_id = {i["task_id"]: i for i in (previous or {}).get("items", []) if i.get("task_id")}
+    store_observations(
+        [{**asdict(o), "ts": (lambda d: d.isoformat() if d else None)(_parse_any_timestamp(o.timestamp))} for o in observations],
+        run_id,
+    )
+    from src.queries import learn
+    learned = learn(analysis_result.pop("lexicon", None) or [], run_id)
+    if learned:
+        logger.info(f"Lexique : {learned} entree(s) apprise(s) (noms, logements, expressions)")
+    changes = record_task_history(run_id, analysis_result["items"], previous_by_id)
+    finish_run(run_id, len(analysis_result["items"]), analysis_result.get("usage"),
+               note=", ".join(f"{v} {k}" for k, v in changes.items() if v))
+    logger.info(f"Analyse n°{run_id} ({mode}) : " + ", ".join(f"{v} {k}(s)" for k, v in changes.items() if v))
+    analysis_result["run"] = {"id": run_id, "mode": mode, "new_observations": len(new_obs), "changes": changes}
+    analysis_result["new_observation_ids"] = [o.obs_id for o in new_obs] if known_ids else []
+    stamps = [d for d in (_parse_any_timestamp(o.timestamp) for o in observations if o.source_type in {"whatsapp", "email"}) if d]
+    if stamps:
+        analysis_result["data_until"] = max(stamps).isoformat(timespec="minutes")
     analysis_result["window"] = window_info or analysis_result.get("window", {})
     analysis_result["as_of"] = args.as_of or datetime.now().isoformat(timespec="minutes")
     try:

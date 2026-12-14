@@ -48,6 +48,14 @@ def _format_as_of(as_of: str | None) -> str:
     return f"{_JOURS[dt.weekday()]} {dt.day} {_MOIS[dt.month - 1]} {dt.year} · {dt:%Hh%M}"
 
 
+def _format_short(iso: str | None) -> str:
+    try:
+        dt = datetime.fromisoformat(iso)
+        return f"{dt.day:02d}/{dt.month:02d} à {dt:%Hh%M}"
+    except (TypeError, ValueError):
+        return ""
+
+
 def _deadline_key(deadline: str) -> tuple:
     """Tri chronologique d'une echeance 'JJ/MM' ou 'JJ/MM HHhMM' (sans heure = fin de journee)."""
     import re
@@ -100,6 +108,28 @@ def render_dashboard(
                 for sid in item.get("source_ids", [])
             ]
 
+    # Demandes restees sans reponse (requete SQL, sans IA) -> candidats a la relance.
+    pending = []
+    history = {}
+    try:
+        from .db import get_history
+        from .queries import pending_requests
+        since = (analysis_result.get("window") or {}).get("since")
+        if since:
+            pending = pending_requests(since)
+        history = get_history()
+        from .queries import lexicon, team
+        history["lexicon"] = lexicon()
+        history["team"] = team()
+    except Exception:
+        pass
+    for req in pending:
+        req["task_hash"] = next(
+            (i.get("item_hash", "") for i in items if set(req["obs_ids"]) & set(i.get("source_ids", []))), ""
+        )
+    for item in items:
+        item["pending"] = [r for r in pending if r["task_hash"] and r["task_hash"] == item.get("item_hash")]
+
     # Fenetre 48h : une tache est "recente" si au moins une de ses sources est dans la fenetre prioritaire.
     for item in items:
         srcs = [observations_index.get(sid) or {} for sid in item.get("source_ids", [])]
@@ -122,6 +152,10 @@ def render_dashboard(
         briefing=analysis_result.get("briefing", ""),
         headlines=analysis_result.get("headlines") or [],
         window=analysis_result.get("window") or {},
+        pending=pending,
+        data_until=_format_short(analysis_result.get("data_until")),
+        history=history,
+        run=analysis_result.get("run") or {},
         conflict_hash=next((i.get("item_hash", "") for i in items if "code_cross_check" in (i.get("detected_by") or "")), ""),
         suspect_hash=next((i.get("item_hash", "") for i in items if "suspect" in i.get("title", "").lower()), ""),
         people=sorted({st.get("owner", "").strip() for i in items for st in i.get("steps", []) if st.get("owner", "").strip()}
