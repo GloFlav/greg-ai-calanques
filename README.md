@@ -21,12 +21,11 @@ python app.py                            # http://localhost:8765
 ## Ce que fait la page
 
 - **Point du matin** : quatre lignes à mot-clé, alertes cliquables, puis une ligne par tâche classée par priorité, avec responsable, échéance et compteur de sous-tâches.
-- **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources (message, mail, planning, photo, PDF, vocal écoutable) avec auteur et horodatage.
+- **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources, chacune sous sa forme (bulle de message, mail avec objet et pièce jointe, lignes du planning concernées, photo, PDF, vocal écoutable) avec auteur et horodatage.
 - **Filtres** : priorité, responsable, « 48 h seulement », recherche. Planning du jour, échéances et « À relancer » dans la colonne de droite.
-- **Suivi** : tableau Kanban par état (à traiter, en cours, validation attendue, close), par glisser-déposer ou flèches.
-- **Équipe** : membres vus dans les messages et absences qu'ils ont annoncées.
+- **Suivi** : tableau Kanban par état (à traiter, en cours, fini en revue, close), par glisser-déposer ou flèches. Ce que l'équipe a déclaré fait dans les discussions arrive dans « Fini, en revue » ; Sabrina valide pour clore.
+- **Équipe** : au clic sur une personne, sa fiche s'ouvre sur place (tâches et sous-tâches, demandes restées sans réponse, ce qu'elle a déclaré fait, absences annoncées).
 - **Historique** : chaque analyse, ce qu'elle a changé, chaque action, chaque relance préparée, vocabulaire appris.
-- **Déclaré fait dans les discussions** : ce que l'équipe a annoncé terminé (« Prado terminé », « ils sont installés »), relevé par règles.
 - Les actions se mettent à jour en place, sans recharger la page.
 - Sabrina garde la main : rien n'est envoyé, une relance est un brouillon conservé.
 

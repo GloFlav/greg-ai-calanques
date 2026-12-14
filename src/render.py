@@ -13,6 +13,59 @@ _STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 _FAVICON_CACHE: dict[str, str] = {}
 
 
+def source_view(obs: dict, item: dict | None = None) -> dict:
+    """Met une source en forme pour l'affichage : auteur, date lisible, texte utile, sans bruit technique."""
+    import re
+    from .normalization import _parse_any_timestamp
+
+    kind = obs.get("source_type") or "inconnu"
+    dt = _parse_any_timestamp(obs.get("timestamp"))
+    when = f"{dt.day:02d}/{dt.month:02d} à {dt:%Hh%M}" if dt else ""
+    if dt and kind in {"image", "pdf"} and dt.hour == 0 and dt.minute == 0:
+        when = f"{dt.day:02d}/{dt.month:02d}"
+    sender = (obs.get("sender") or "").strip()
+    email = ""
+    m = re.match(r"^(.*?)\s*<([^>]+)>$", sender)
+    if m:
+        sender, email = m.group(1).strip() or m.group(2), m.group(2)
+    text = (obs.get("text") or "").replace("[IMAGE DECRITE] ", "").replace("[VOCAL TRANSCRIT] ", "").strip()
+    file_name = (obs.get("source_file") or "").split("/")[-1].split("#")[0]
+    chat = ""
+    if kind == "whatsapp":
+        folder = (obs.get("source_file") or "").split("/")[0]
+        chat = re.sub(r"^(WhatsApp Chat - |Discussion WhatsApp avec )", "", folder).replace(".txt", "").strip()
+        if chat.startswith("_chat") or chat == "WhatsApp":
+            chat = "Discussion privée"
+    attachments = re.findall(r"\[PIECE JOINTE PDF: ([^\]]+)\]", text)
+    if attachments:
+        text = text.split("[PIECE JOINTE PDF:")[0].strip()
+    rows = []
+    if kind == "data":
+        # Planning : seulement les lignes qui concernent la tache (reservations ou logement cites).
+        blob = " ".join(str(item.get(k, "")) for k in ("title", "description", "action_needed", "logement")) if item else ""
+        blob += " " + " ".join(st.get("text", "") for st in (item or {}).get("steps", []))
+        ids = set(re.findall(r"R\d{4}", blob))
+        logement = ((item or {}).get("logement") or "").lower()
+        for line in text.splitlines()[2:]:
+            cols = line.split(";")
+            if len(cols) < 9:
+                continue
+            if cols[0] in ids or (not ids and logement and cols[1].lower() in logement):
+                rows.append({"id": cols[0], "logement": cols[1], "voyageur": cols[2], "nb": cols[3],
+                             "arrivee": f"{cols[4][:5]} {cols[5]}", "depart": f"{cols[6][:5]} {cols[7]}", "canal": cols[8]})
+        rows = rows[:5]
+        text = "" if rows else "Planning des réservations (aucune ligne précise citée)."
+    if kind == "pdf":
+        text = re.sub(r"^\[PDF\]\s*|--- Page \d+ ---\s*", "", text)
+    limit = 2000 if kind == "audio" else 420
+    return {
+        "kind": kind, "when": when, "sender": sender, "email": email, "subject": obs.get("subject") or "",
+        "text": text[:limit] + ("…" if len(text) > limit else ""), "file": file_name, "chat": chat,
+        "attachments": attachments, "rows": rows,
+        "media": kind in {"image", "audio", "pdf"},
+    }
+
+
 def _app_css() -> str:
     """Feuille de style compilee (static/app.css), integree a la page : aucun calcul de style dans le navigateur."""
     path = _STATIC_DIR / "app.css"
@@ -117,6 +170,8 @@ def render_dashboard(
                 observations_index.get(sid, {"source_file": sid, "source_type": "unknown", "text": ""})
                 for sid in item.get("source_ids", [])
             ]
+            item["steps"] = item.get("steps") or []
+            item["sources_view"] = [source_view(o, item) for o in item["source_details"]]
 
     # Demandes restees sans reponse (requete SQL, sans IA) -> candidats a la relance.
     pending = []
@@ -130,12 +185,35 @@ def render_dashboard(
             pending = pending_requests(since)
             from .queries import done_reports
             history_done = done_reports(since)
+            # Une declaration de l'equipe est "finie, en revue" tant que Sabrina ne l'a pas validee.
+            from .db import get_status
+            states = get_status([d["obs_id"] for d in history_done])
+            for d in history_done:
+                d["state"] = (states.get(d["obs_id"]) or {}).get("state") or "pending_validation"
+                if d["state"] not in {"pending_validation", "done"}:
+                    d["state"] = "pending_validation"
         history = get_history()
         from .queries import lexicon, team
         history["lexicon"] = lexicon()
         history["team"] = team()
     except Exception:
         pass
+    # Fiche par equipier : ses taches, ses sous-taches, ce qu'on attend de lui, ce qu'il a declare fait.
+    for member in history.get("team", []) if history else []:
+        first = member["name"].split(" ")[0]
+        member["first"] = first
+        member["tasks"] = []
+        for i in items:
+            mine = [st for st in i.get("steps", []) if st.get("owner", "").strip() == first]
+            if mine or first in (i.get("assignee") or ""):
+                member["tasks"].append({
+                    "hash": i.get("item_hash", ""), "title": i.get("title", ""), "category": i.get("category"),
+                    "deadline": i.get("deadline", ""), "state": i.get("state", "open"),
+                    "steps": [{"text": st["text"], "done": st.get("done", False)} for st in mine],
+                })
+        member["pending"] = [r for r in pending if r["to"] == member["name"]]
+        member["done"] = [d for d in history_done if d["who"] == member["name"]]
+
     for req in pending:
         req["task_hash"] = next(
             (i.get("item_hash", "") for i in items if set(req["obs_ids"]) & set(i.get("source_ids", []))), ""

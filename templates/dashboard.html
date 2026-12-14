@@ -45,6 +45,8 @@
   .src:last-child { border-bottom:0; }
   .src-type { flex:none; width:64px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#185C99; padding-top:2px; }
   .src-text { font-size:12px; color:#2F3842; line-height:1.45; white-space:pre-line; }
+  .alert-chip { font-size:12px; font-weight:600; color:#7F1D1D; background:#FEF2F2; border:1px solid #FDE2E0; border-radius:999px; padding:4px 12px; }
+  .alert-chip:hover { border-color:#D1352F; }
   .alert-line { display:block; width:100%; text-align:left; font-size:12px; color:#7F1D1D; background:#FEF2F2; border:1px solid #FDE2E0; border-radius:8px; padding:7px 12px; margin-bottom:6px; }
   .alert-line:hover { border-color:#D1352F; }
   article.flash { animation: flash 1.6s ease-out; }
@@ -81,8 +83,34 @@
   .kcol-head { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#46505E; padding:2px 4px 8px; display:flex; justify-content:space-between; }
   .kcard { background:white; border:1px solid #E3E7ED; border-radius:8px; padding:8px 10px; margin-bottom:6px; cursor:grab; }
   .kcard:active { cursor:grabbing; }
+  .kcard-said { background:#F6F8FB; border-style:dashed; }
   .kmove { width:26px; height:24px; font-size:13px; }
   .done-list { max-height:230px; overflow-y:auto; }
+  .sv { margin-bottom:14px; }
+  .sv-meta { display:flex; align-items:center; gap:8px; font-size:11px; color:#5B6573; margin-bottom:4px; }
+  .sv-tag { font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:#185C99; }
+  .sv-when { margin-left:auto; font-variant-numeric:tabular-nums; }
+  .sv-bubble { background:#EAF3FB; border-radius:4px 12px 12px 12px; padding:8px 12px; font-size:13px; line-height:1.45; color:#1A2332; white-space:pre-line; max-width:92%; }
+  .sv-author { font-size:12px; font-weight:700; color:#124A7A; margin-bottom:2px; }
+  .sv-card { background:white; border:1px solid #E3E7ED; border-radius:10px; padding:10px 12px; }
+  .sv-subject { font-size:13px; font-weight:600; color:#1A2332; margin:2px 0 6px; padding-bottom:6px; border-bottom:1px solid #F0F2F5; }
+  .sv-body { font-size:13px; line-height:1.5; color:#1F2733; white-space:pre-line; }
+  .sv-dim { font-size:11px; color:#5B6573; font-weight:400; }
+  .sv-chip { display:inline-block; margin-top:8px; font-size:11px; font-weight:600; color:#185C99; background:#EAF3FB; border-radius:6px; padding:3px 8px; }
+  .sv-audio { width:100%; height:34px; margin-bottom:6px; }
+  .sv-photo img { width:100%; max-height:220px; object-fit:contain; background:#F0F2F5; border-radius:6px; margin-bottom:8px; }
+  .sv-table { width:100%; font-size:12px; border-collapse:collapse; }
+  .sv-table td { padding:5px 4px; border-bottom:1px solid #F0F2F5; vertical-align:top; }
+  .sv-table tr:last-child td { border-bottom:0; }
+  .sv-id { font-weight:700; color:#124A7A; white-space:nowrap; }
+  .sv-dates { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  #sources-body { background:#F6F8FB; }
+  .member-row.opened .chev { transform: rotate(90deg); display:inline-block; }
+  details.fold > summary { cursor:pointer; list-style:none; margin-bottom:0; }
+  details.fold > summary::-webkit-details-marker { display:none; }
+  details.fold > summary::after { content:"›"; float:right; font-size:14px; }
+  details.fold[open] > summary { margin-bottom:6px; }
+  details.fold[open] > summary::after { content:"⌄"; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -220,8 +248,6 @@
       <h2 class="text-2xl font-bold tracking-tight text-ink-900">Bonjour Sabrina</h2>
       <div class="text-sm text-ink-500 first-letter:uppercase">{{ generated_at }}</div>
     </div>
-    <p class="text-xs text-ink-500 text-right">Calanques &amp; Co{% if data_until %} &middot; dernier message reçu le {{ data_until }}{% endif %}<br/>
-      {% if run %}Analyse n°{{ run.id }}{% if run.mode == 'incrementale' %} incrémentale : {{ run.new_observations }} nouveaux messages lus{% elif run.mode == 'reutilisee' %} : rien de nouveau{% endif %} &middot; {% endif %}{% if window %}<strong class="text-ink-700">Fenêtre 48 h : {{ window.recent }} messages et pièces lus</strong> &middot; {{ window.context }} messages antérieurs gardés en contexte{% endif %}</p>
   </div>
 
   {% set ns = namespace(urgent=0, action=0, suivi=0, info=0, done=0) %}
@@ -251,20 +277,14 @@
   </ul>
   {% endif %}
 
-  {% for c in (cross_check.conflicts if cross_check else []) %}
-  <button onclick="focusHash('{{ conflict_hash }}')" class="alert-line">
-    <strong>Double réservation &middot; {{ c.logement }}</strong> :
-    {{ c.reservation_a }} {{ c.client_a }} ({{ c.arrival_a[:5] }} &rarr; {{ c.departure_a[:5] }}) et
-    {{ c.reservation_b }} {{ c.client_b }} ({{ c.arrival_b[:5] }} &rarr; {{ c.departure_b[:5] }}).
-    <span class="underline">Voir le point</span>
-  </button>
-  {% endfor %}
-  {% if security_report and security_report.injection_signals %}
-  <button onclick="focusHash('{{ suspect_hash }}')" class="alert-line">
-    <strong>Message suspect</strong> : un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie.
-    <span class="underline">Voir le point</span>
-  </button>
-  {% endif %}
+  <div class="flex flex-wrap gap-2 mb-1">
+    {% for c in (cross_check.conflicts if cross_check else []) %}
+    <button onclick="focusHash('{{ conflict_hash }}')" class="alert-chip" title="{{ c.reservation_a }} {{ c.client_a }} et {{ c.reservation_b }} {{ c.client_b }}, détecté par contrôle du planning">Double réservation &middot; {{ c.logement }}</button>
+    {% endfor %}
+    {% if security_report and security_report.injection_signals %}
+    <button onclick="focusHash('{{ suspect_hash }}')" class="alert-chip" title="Un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie.">Message suspect &middot; instruction non suivie</button>
+    {% endif %}
+  </div>
 
   <div id="list-top" class="flex items-center gap-2 my-3 flex-wrap scroll-mt-4">
     <input id="search" type="search" oninput="refreshList()" placeholder="Rechercher un logement, une personne…" aria-label="Rechercher" class="text-sm px-3 py-1.5 border border-ink-200 rounded-lg bg-white w-64 max-w-full" />
@@ -274,14 +294,6 @@
     <button id="expand-toggle" data-open="0" onclick="toggleExpandAll(this)" class="icon-btn" title="Tout déplier" aria-label="Tout déplier ou replier">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>
     </button>
-    <select id="f-cat" onchange="setCat(this.value)" class="filter-select" aria-label="Filtrer par priorité">
-      <option value="all">Priorité : toutes</option>
-      <option value="urgent">À traiter maintenant</option>
-      <option value="action_jour">Actions du jour</option>
-      <option value="suivi">À suivre</option>
-      <option value="info">Infos</option>
-      <option value="done">Closes</option>
-    </select>
     <select id="f-person" onchange="refreshList()" class="filter-select" aria-label="Filtrer par responsable">
       <option value="">Responsable : tous</option>
       {% for person in people %}<option value="{{ person|lower }}">{{ person }}</option>{% endfor %}
@@ -317,7 +329,7 @@
           {% if item.deadline %}<span class="hidden md:inline-flex shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 border border-urgent-100">Échéance {{ item.deadline }}</span>{% endif %}
           {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Close</span>
           {% elif current_state == 'doing' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-action-50 text-action-700 border border-action-100">En cours</span>
-          {% elif current_state == 'pending_validation' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-greg-50 text-greg-700 border border-greg-200">Validation attendue</span>
+          {% elif current_state == 'pending_validation' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-greg-50 text-greg-700 border border-greg-200">Fini, en revue</span>
           {% endif %}
           <span class="shrink-0 w-7 text-right text-[11px] font-bold tabular-nums text-{{ section.color }}-700" title="Priorité estimée par l'IA : {{ item.urgency_score }} sur 100">{{ item.urgency_score }}</span>
           {% if item.steps %}<span class="step-count shrink-0 text-[11px] font-semibold tabular-nums text-ink-600 w-10 text-right" title="Sous-tâches faites">{{ item.steps_done }}/{{ item.steps|length }}</span>{% endif %}
@@ -356,7 +368,7 @@
                 <summary class="btn-quiet inline-block">Plus</summary>
                 <div class="more-menu">
                   {% if current_state == 'open' %}<button onclick="setState(this,'doing')">Passer en cours</button>{% endif %}
-                  {% if current_state in ['open','doing'] %}<button onclick="setState(this,'pending_validation')">Demander une validation</button>{% endif %}
+                  {% if current_state in ['open','doing'] %}<button onclick="setState(this,'pending_validation')">Passer en revue</button>{% endif %}
                   {% for key, label in [('urgent','À traiter maintenant'),('action_jour','Action du jour'),('suivi','À suivre'),('info','Info')] %}
                   {% if item.category != key %}<button onclick="changeCategory(this,'{{ key }}')">Classer en « {{ label }} »</button>{% endif %}
                   {% endfor %}
@@ -385,13 +397,13 @@
     <h2 class="text-2xl font-bold tracking-tight text-ink-900">Suivi des tâches</h2>
     <p class="text-ink-500 text-sm mt-1">Glissez une carte d'une colonne à l'autre, ou utilisez les flèches. Chaque déplacement est enregistré dans l'historique.</p>
   </div>
-  {% set columns = [('open', 'À traiter'), ('doing', 'En cours'), ('pending_validation', 'Validation attendue'), ('done', 'Closes')] %}
+  {% set columns = [('open', 'À traiter'), ('doing', 'En cours'), ('pending_validation', 'Fini, en revue'), ('done', 'Closes')] %}
   <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
     {% for key, label in columns %}
     <div class="kcol" data-state="{{ key }}" ondragover="event.preventDefault(); this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="dropCard(event, this)">
       {% set ns = namespace(n=0) %}
       {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}
-      <div class="kcol-head">{{ label }} <span class="text-ink-400 font-semibold">{{ ns.n }}</span></div>
+      <div class="kcol-head">{{ label }} <span class="text-ink-400 font-semibold">{{ ns.n + (done_reports|selectattr('state', 'equalto', key)|list|length) }}</span></div>
       {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}
       <article class="kcard" draggable="true" data-item-hash="{{ item.item_hash }}" ondragstart="event.dataTransfer.setData('text/plain', '{{ item.item_hash }}')">
         <div class="flex items-start gap-2">
@@ -410,6 +422,17 @@
         <script type="application/json" class="item-data">{{ {'title': item.title, 'category': item.category}|tojson }}</script>
       </article>
       {% endif %}{% endfor %}{% endfor %}
+      {% for d in done_reports if d.state == key %}
+      <article class="kcard kcard-said" data-item-hash="{{ d.obs_id }}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '{{ d.obs_id }}')" title="Déclaré fait dans une discussion">
+        <div class="text-[13px] text-ink-800 leading-snug"><span class="text-suivi-700 font-bold">✓</span> {{ d.text|truncate(90) }}</div>
+        <div class="text-[11px] text-ink-500 mt-1">Déclaré fait par {{ d.who.split(' ')[0] }} &middot; {{ d.ts[8:10] }}/{{ d.ts[5:7] }} à {{ d.ts[11:16] }}</div>
+        <div class="flex justify-end gap-1 mt-2">
+          {% if key == 'pending_validation' %}<button class="btn-quiet" onclick="setState(this, 'done')" title="Valider : passe dans Closes">Valider &rarr;</button>
+          {% else %}<button class="icon-btn kmove" onclick="setState(this, 'pending_validation')" title="Remettre en revue" aria-label="Remettre en revue">&larr;</button>{% endif %}
+        </div>
+        <script type="application/json" class="item-data">{{ {'title': d.text[:190], 'category': 'info'}|tojson }}</script>
+      </article>
+      {% endfor %}
     </div>
     {% endfor %}
   </div>
@@ -418,18 +441,45 @@
 <div id="tab-equipe" class="tab-pane">
   <div class="mb-4">
     <h2 class="text-2xl font-bold tracking-tight text-ink-900">Équipe</h2>
-    <p class="text-ink-500 text-sm mt-1">Membres vus dans le groupe Équipe Terrain. Les absences sont celles que chacun a annoncées dans les messages.</p>
+    <p class="text-ink-500 text-sm mt-1">Cliquez sur une personne pour voir son détail ici.</p>
   </div>
   <div class="greg-card rounded-xl overflow-hidden">
     <table class="w-full text-sm">
-      <thead class="bg-ink-50 border-b border-ink-200"><tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider"><th class="px-4 py-2">Nom</th><th class="px-4 py-2">Messages</th><th class="px-4 py-2">Dernier message</th><th class="px-4 py-2">Absences annoncées</th><th class="px-4 py-2"></th></tr></thead>
+      <thead class="bg-ink-50 border-b border-ink-200"><tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider"><th class="px-4 py-2">Nom</th><th class="px-4 py-2">Charge</th><th class="px-4 py-2">Réponses</th><th class="px-4 py-2">Absences annoncées</th></tr></thead>
       <tbody class="divide-y divide-ink-100">
       {% for m in history.team %}
-        <tr><td class="px-4 py-2 font-medium">{{ m.name }}</td><td class="px-4 py-2 tabular-nums">{{ m.messages }}</td>
-        <td class="px-4 py-2 text-ink-500">{{ (m.last_ts or '')|replace('T', ' ')|truncate(16, True, '') }}</td>
-        <td class="px-4 py-2">{% for a in m.absences %}<span class="inline-block text-xs px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100 mr-1">{{ a.kind }} {{ a.from }}{% if a.to != a.from %} &rarr; {{ a.to }}{% endif %}</span>{% else %}<span class="text-ink-400 text-xs">aucune</span>{% endfor %}</td>
-        <td class="px-4 py-2 text-right"><button class="btn-quiet" onclick="filterPerson('{{ m.name|e }}')">Ses tâches</button></td></tr>
-      {% else %}<tr><td colspan="5" class="px-4 py-3 text-ink-500 text-sm">Aucun membre en base. Lancez une analyse.</td></tr>{% endfor %}
+        <tr class="member-row cursor-pointer hover:bg-ink-50" onclick="this.nextElementSibling.classList.toggle('hidden'); this.classList.toggle('opened')" title="Voir le détail">
+          <td class="px-4 py-2 font-medium"><span class="chev">&rsaquo;</span> {{ m.name }}</td>
+          <td class="px-4 py-2 tabular-nums">{{ m.tasks|length }} tâche{% if m.tasks|length > 1 %}s{% endif %}</td>
+          <td class="px-4 py-2">{% if m.pending %}<span class="text-xs font-semibold text-action-700">{{ m.pending|length }} demande{% if m.pending|length > 1 %}s{% endif %} sans réponse</span>{% else %}<span class="text-ink-400 text-xs">à jour</span>{% endif %}</td>
+          <td class="px-4 py-2">{% for a in m.absences %}<span class="inline-block text-xs px-2 py-0.5 rounded bg-action-50 text-action-700 border border-action-100 mr-1">{{ a.kind }} {{ a.from }}{% if a.to != a.from %} &rarr; {{ a.to }}{% endif %}</span>{% else %}<span class="text-ink-400 text-xs">aucune</span>{% endfor %}</td>
+        </tr>
+        <tr class="hidden bg-ink-50"><td colspan="4" class="px-6 py-3">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-sm">
+            <div>
+              <div class="mini-card-title">Ses tâches</div>
+              {% for t in m.tasks %}
+              <div class="py-1.5 border-b border-ink-200 last:border-0">
+                <div class="font-medium text-ink-900">{{ t.title }}{% if t.deadline %} <span class="text-xs font-semibold text-urgent-700">· {{ t.deadline }}</span>{% endif %}</div>
+                {% for st in t.steps %}<div class="text-xs text-ink-600 pl-3">{% if st.done %}✓{% else %}•{% endif %} {{ st.text }}</div>{% endfor %}
+              </div>
+              {% else %}<div class="text-xs text-ink-500">Aucune tâche en cours.</div>{% endfor %}
+            </div>
+            <div>
+              {% if m.pending %}
+              <div class="mini-card-title">On attend sa réponse</div>
+              {% for r in m.pending %}<div class="text-xs py-1">« {{ r.text|truncate(110) }} » <span class="text-ink-500">— {{ r.by.split(' ')[0] }}, {{ r.since[8:10] }}/{{ r.since[5:7] }} {{ r.since[11:16] }}</span></div>{% endfor %}
+              {% endif %}
+              {% if m.done %}
+              <div class="mini-card-title {% if m.pending %}mt-3{% endif %}">A déclaré fait</div>
+              {% for d in m.done %}<div class="text-xs py-0.5"><span class="text-suivi-700 font-bold">✓</span> {{ d.text|truncate(80) }} <span class="text-ink-500">· {{ d.ts[8:10] }}/{{ d.ts[5:7] }} {{ d.ts[11:16] }}</span></div>{% endfor %}
+              {% endif %}
+              <div class="text-xs text-ink-500 mt-3">{{ m.messages }} messages dans le groupe, le dernier le {{ (m.last_ts or '')[8:10] }}/{{ (m.last_ts or '')[5:7] }} à {{ (m.last_ts or '')[11:16] }}.</div>
+              <button class="btn-quiet mt-2" onclick="filterPerson('{{ m.name|e }}')">Voir ses tâches dans le tableau de bord &rarr;</button>
+            </div>
+          </div>
+        </td></tr>
+      {% else %}<tr><td colspan="4" class="px-4 py-3 text-ink-500 text-sm">Aucun membre en base. Lancez une analyse.</td></tr>{% endfor %}
       </tbody>
     </table>
   </div>
@@ -439,6 +489,7 @@
   <div class="mb-4">
     <h2 class="text-2xl font-bold tracking-tight text-ink-900">Historique</h2>
     <p class="text-ink-500 text-sm mt-1">{{ history.totals.observations if history.totals else 0 }} messages et pièces enregistrés &middot; {{ history.totals.runs if history.totals else 0 }} analyses. Un message déjà enregistré n'est pas renvoyé à l'IA.</p>
+    <p class="text-ink-500 text-sm mt-1">{% if run %}Dernière analyse (n°{{ run.id }}) : {{ {'complete':'analyse complète','incrementale':'analyse incrémentale','reutilisee':'rien de nouveau','sans_ia':'sans IA'}.get(run.mode, run.mode) }}.{% endif %}{% if window %} Fenêtre 48 h : {{ window.recent }} messages et pièces lus ; {{ window.context }} messages antérieurs gardés en contexte.{% endif %}{% if data_until %} Dernier message reçu le {{ data_until }}.{% endif %}</p>
   </div>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
     <div class="greg-card rounded-xl p-4">
@@ -478,7 +529,7 @@
     </div>
     <div class="greg-card rounded-xl p-4">
       <h3 class="text-sm font-bold text-ink-900 mb-2">Actions de l'équipe</h3>
-      {% set labels = {'transition_done': 'Tâche close', 'transition_doing': 'Passée en cours', 'transition_pending_validation': 'Validation demandée', 'transition_open': 'Rouverte', 'recategorize': 'Priorité modifiée', 'flag_ai': "Erreur de l'IA signalée", 'step_done': 'Sous-tâche cochée', 'step_undone': 'Sous-tâche décochée', 'relance_preparee': 'Relance préparée'} %}
+      {% set labels = {'transition_done': 'Tâche close', 'transition_doing': 'Passée en cours', 'transition_pending_validation': 'Passée en revue', 'transition_open': 'Rouverte', 'recategorize': 'Priorité modifiée', 'flag_ai': "Erreur de l'IA signalée", 'step_done': 'Sous-tâche cochée', 'step_undone': 'Sous-tâche décochée', 'relance_preparee': 'Relance préparée'} %}
       {% for a in history.actions %}
       <div class="text-xs py-1 border-b border-ink-100 last:border-0"><span class="font-semibold">{{ a.created_at }}</span> &middot; {{ a.actor }} &middot; {{ labels.get(a.action, a.action) }}{% if a.title %} &middot; <span class="text-ink-500">{{ a.title }}</span>{% endif %}</div>
       {% else %}<p class="text-xs text-ink-500">Aucune action enregistrée.</p>{% endfor %}
@@ -493,7 +544,7 @@
       <span>&middot;</span>
       <span>Le manager IA des equipes terrain</span>
     </div>
-    <div>Claude Sonnet 5.5 &middot; Groq Whisper v3 &middot; MCP</div>
+    <div>Claude Sonnet 5.5 &middot; transcription locale</div>
   </footer>
 </main>
 
@@ -527,8 +578,8 @@
     {% endif %}
 
     {% if deadlines %}
-    <div class="mini-card">
-      <div class="mini-card-title">Échéances</div>
+    <details class="mini-card fold">
+      <summary class="mini-card-title">Échéances &middot; {{ deadlines|length }}</summary>
       {% for it in deadlines %}
       <details class="due">
         <summary><span class="font-bold text-urgent-700 shrink-0">{{ it.deadline }}</span><span class="due-title">{{ it.title }}</span></summary>
@@ -539,21 +590,21 @@
         </div>
       </details>
       {% endfor %}
-    </div>
+    </details>
     {% endif %}
 
     {% if done_reports or resolved_items %}
-    <div class="mini-card">
-      <div class="mini-card-title">Déclaré fait dans les discussions &middot; {{ done_reports|length }}</div>
+    <details class="mini-card fold">
+      <summary class="mini-card-title">Fini, en revue &middot; {{ done_reports|selectattr('state', 'equalto', 'pending_validation')|list|length }}</summary>
       <div class="done-list">
-      {% for d in done_reports %}
+      {% for d in done_reports if d.state == 'pending_validation' %}
       <div class="flex gap-2 text-xs py-1"><span class="text-suivi-700 font-bold">✓</span><span class="text-ink-800 leading-snug">{{ d.text|truncate(70) }}<span class="block text-[10px] text-ink-500">{{ d.who.split(' ')[0] }} &middot; {{ d.ts[8:10] }}/{{ d.ts[5:7] }} {{ d.ts[11:16] }}</span></span></div>
       {% endfor %}
       </div>
       {% for it in resolved_items %}
       <button onclick="focusHash('{{ it.item_hash }}')" class="side-link"><span class="text-suivi-700 font-bold">✓</span> <span class="text-ink-800 leading-snug">{{ it.title }}</span><span class="block text-[10px] text-ink-500">Tâche réglée selon les messages</span></button>
       {% endfor %}
-    </div>
+    </details>
     {% endif %}
 
     {% if top_assignees %}

@@ -1,25 +1,56 @@
 <div class="sources-payload">
-            <div class="text-[11px] font-bold text-ink-500 uppercase tracking-wider mb-1">D'où ça vient &middot; {{ item.source_details|length }} source{% if item.source_details|length > 1 %}s{% endif %}</div>
-            {% for src in item.source_details %}
-            {% set fname = (src.source_file or '').split('/')|last %}
-            {% set labels = {'whatsapp': 'WhatsApp', 'email': 'Mail', 'image': 'Photo', 'audio': 'Vocal', 'pdf': 'PDF', 'data': 'Planning', 'text': 'Note'} %}
-            <div class="src">
-              <span class="src-type">{{ labels.get(src.source_type, src.source_type) }}</span>
-              <div class="min-w-0 flex-1">
-                <div class="text-[11px] text-ink-500">
-                  {% if src.sender %}<span class="font-semibold text-ink-700">{{ src.sender }}</span> &middot; {% endif %}
-                  {% if src.timestamp %}{{ src.timestamp|replace('T', ' ')|truncate(16, True, '') }} &middot; {% endif %}
-                  {% if src.source_type in ['image', 'audio', 'pdf'] %}<a href="/media/{{ fname }}" target="_blank" class="text-greg-700 hover:underline">ouvrir le fichier</a>{% endif %}
-                </div>
-                {% if src.source_type == 'audio' %}
-                <audio controls preload="none" class="mt-1 h-8 w-full max-w-sm"><source src="/media/{{ fname }}" /></audio>
-                {% endif %}
-                {% if src.source_type == 'image' %}
-                <a href="/media/{{ fname }}" target="_blank"><img src="/media/{{ fname }}" alt="Photo jointe : {{ fname }}" loading="lazy" class="mt-1 h-16 rounded border border-ink-200" onerror="this.remove()" /></a>
-                {% endif %}
-                {% if src.subject %}<div class="text-xs font-medium text-ink-800">{{ src.subject }}</div>{% endif %}
-                {% if src.text %}<div class="src-text">{% if src.source_type == 'audio' %}{{ src.text|replace('[VOCAL TRANSCRIT] ', '') }}<span class="block text-[10px] text-ink-500 mt-0.5">Transcription automatique, à vérifier à l'écoute.</span>{% else %}{{ src.text|replace('[IMAGE DECRITE] ', '')|truncate(170) }}{% endif %}</div>{% endif %}
-              </div>
-            </div>
-            {% endfor %}
-          </div>
+  {% for src in item.sources_view %}
+  {% if src.kind == 'whatsapp' %}
+  <div class="sv sv-wa">
+    <div class="sv-meta"><span class="sv-tag">WhatsApp</span>{% if src.chat %}<span>{{ src.chat }}</span>{% endif %}<span class="sv-when">{{ src.when }}</span></div>
+    <div class="sv-bubble"><div class="sv-author">{{ src.sender or "Numéro inconnu" }}</div>{{ src.text }}</div>
+  </div>
+  {% elif src.kind == 'email' %}
+  <div class="sv sv-mail">
+    <div class="sv-meta"><span class="sv-tag">Mail</span><span class="sv-when">{{ src.when }}</span></div>
+    <div class="sv-card">
+      <div class="sv-author">{{ src.sender }}{% if src.email %} <span class="sv-dim">{{ src.email }}</span>{% endif %}</div>
+      {% if src.subject %}<div class="sv-subject">{{ src.subject }}</div>{% endif %}
+      <div class="sv-body">{{ src.text }}</div>
+      {% for a in src.attachments %}<span class="sv-chip">Pièce jointe : {{ a }}</span>{% endfor %}
+    </div>
+  </div>
+  {% elif src.kind == 'audio' %}
+  <div class="sv">
+    <div class="sv-meta"><span class="sv-tag">Vocal</span><span class="sv-when">{{ src.when }}</span></div>
+    <div class="sv-card">
+      <audio controls preload="none" class="sv-audio"><source src="/media/{{ src.file }}" /></audio>
+      <div class="sv-body">{{ src.text }}</div>
+      <div class="sv-dim">Transcription automatique, à vérifier à l'écoute.</div>
+    </div>
+  </div>
+  {% elif src.kind == 'image' %}
+  <div class="sv">
+    <div class="sv-meta"><span class="sv-tag">Photo</span><span class="sv-when">{{ src.when }}</span></div>
+    <div class="sv-card sv-photo">
+      <a href="/media/{{ src.file }}" target="_blank" title="Ouvrir la photo en grand"><img src="/media/{{ src.file }}" alt="Photo jointe" loading="lazy" onerror="this.remove()" /></a>
+      <div class="sv-body">{{ src.text }}</div>
+    </div>
+  </div>
+  {% elif src.kind == 'data' %}
+  <div class="sv">
+    <div class="sv-meta"><span class="sv-tag">Planning</span><span>Réservations</span></div>
+    <div class="sv-card">
+      {% if src.rows %}
+      <table class="sv-table">
+        {% for r in src.rows %}<tr><td class="sv-id">{{ r.id }}</td><td>{{ r.voyageur }}<span class="sv-dim"> &middot; {{ r.nb }} pers. &middot; {{ r.canal }}</span></td><td class="sv-dates">{{ r.arrivee }} &rarr; {{ r.depart }}</td></tr>{% endfor %}
+      </table>
+      {% else %}<div class="sv-body">{{ src.text }}</div>{% endif %}
+    </div>
+  </div>
+  {% else %}
+  <div class="sv">
+    <div class="sv-meta"><span class="sv-tag">{{ 'Document' if src.kind == 'pdf' else 'Note' }}</span>{% if src.when %}<span class="sv-when">{{ src.when }}</span>{% endif %}</div>
+    <div class="sv-card">
+      <div class="sv-body">{{ src.text }}</div>
+      {% if src.kind == 'pdf' %}<a class="sv-chip" href="/media/{{ src.file }}" target="_blank">Ouvrir {{ src.file }}</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% endfor %}
+</div>

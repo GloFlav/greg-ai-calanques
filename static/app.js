@@ -54,7 +54,7 @@ async function setState(btn, newState) {
       body: JSON.stringify({ state: newState, title: data.title, category: data.category }),
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const labels = { doing: 'En cours', pending_validation: 'En attente validation', done: 'Fait', open: 'En attente' };
+    const labels = { doing: 'En cours', pending_validation: 'Fini, en revue', done: 'Fait', open: 'En attente' };
     showToast(`Etat : ${labels[newState]}`, 'info');
     await softReload();
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
@@ -66,6 +66,10 @@ async function dropCard(event, col) {
   const hash = event.dataTransfer.getData('text/plain');
   const card = document.querySelector(`.kcard[data-item-hash="${hash}"]`);
   if (!card || card.parentNode === col) return;
+  if (card.classList.contains('kcard-said') && !['pending_validation', 'done'].includes(col.dataset.state)) {
+    showToast('Une déclaration de l\'équipe se valide (Closes) ou reste en revue.', 'warn');
+    return;
+  }
   await setState(card.querySelector('.item-title, button'), col.dataset.state);
 }
 

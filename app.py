@@ -245,6 +245,8 @@ async def api_item_sources(item_hash_val: str, request: Request, _=Depends(_requ
     item["source_details"] = [
         obs_index.get(sid, {"source_file": sid, "source_type": "inconnu", "text": ""}) for sid in item.get("source_ids", [])
     ]
+    from src.render import source_view
+    item["sources_view"] = [source_view(o, item) for o in item["source_details"]]
     env = Environment(loader=FileSystemLoader(str(PROJECT_ROOT / "templates")), autoescape=select_autoescape(["html"]))
     return HTMLResponse(env.get_template("_sources.html").render(item=item))
 

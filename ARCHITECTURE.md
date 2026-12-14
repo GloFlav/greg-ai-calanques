@@ -43,7 +43,7 @@ zip Calanques & Co
 **Output** : `list[Observation]`.
 
 **Wrappers appelés**
-- `src/transcription.py` : Groq Whisper Large v3 Turbo sur `.opus`/`.mp3`
+- `src/transcription.py` : `faster-whisper` en local sur `.opus`/`.mp3`, résultat gardé en base par empreinte du fichier
 - `src/vision.py` : Claude Vision multimodal sur `.jpg`/`.png`
 - `src/pdf_extract.py` : pypdf → texte brut
 - `src/email_parse.py` : stdlib `email` pour `.eml`, stdlib `mailbox.mbox` pour `.mbox`
@@ -174,8 +174,8 @@ zip Calanques & Co
 +-------------+       +-----------------+       +-----------------+
 | Secrets     |       | Ingestion       |       | Normalisation   |
 | Manager GCP |------>| + pre-filtre    |------>| + wrappers      |
-| ANTHROPIC   |       | + nested zip    |       | (Groq, Vision,  |
-| GROQ        |       |                 |       |  pypdf, mbox)   |
+| ANTHROPIC   |       | + nested zip    |       | (Whisper,Vision,|
+|             |       |                 |       |  pypdf, mbox)   |
 | LANGSMITH   |       +-----------------+       +--------+--------+
 +-------------+                                           |
                                                           v
