@@ -49,9 +49,12 @@
   .alert-chip:hover { border-color:#D1352F; }
   .alert-line { display:block; width:100%; text-align:left; font-size:12px; color:#7F1D1D; background:#FEF2F2; border:1px solid #FDE2E0; border-radius:8px; padding:7px 12px; margin-bottom:6px; }
   .alert-line:hover { border-color:#D1352F; }
-  article.flash { animation: flash 1.6s ease-out; }
-  @keyframes flash { from { background:#EAF3FB; } to { background:transparent; } }
-  @media (prefers-reduced-motion: reduce) { article.flash { animation:none; } }
+  .flash { animation: flash 2.4s ease-out; position:relative; z-index:1; }
+  @keyframes flash {
+    0%, 35% { background:#FFF3BF; box-shadow:0 0 0 2px #1E6FB8; }
+    100% { background:transparent; box-shadow:0 0 0 2px transparent; }
+  }
+  @media (prefers-reduced-motion: reduce) { .flash { animation:none; outline:2px solid #1E6FB8; } }
   .checks { list-style:none; margin:0; padding:0; font-size:13px; color:#1F2733; }
   .checks li { padding:3px 0; line-height:1.45; }
   .checks input:checked ~ .step-text { color:#5B6573; text-decoration:line-through; }
@@ -113,6 +116,9 @@
   details.fold[open] > summary::after { content:"⌄"; }
   .relance-btn { font-size:11px; font-weight:700; color:white; background:#B45D09; border-radius:6px; padding:3px 9px; }
   .relance-btn:hover { background:#8F4807; }
+  .sel { font-size:12px; border:1px solid #E3E7ED; border-radius:6px; padding:5px 8px; background:white; color:#1F2733; }
+  .sel:focus { outline:none; border-color:#1E6FB8; }
+  .period-range.on { display:inline-flex; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -283,6 +289,9 @@
     {% for c in (cross_check.conflicts if cross_check else []) %}
     <button onclick="focusHash('{{ conflict_hash }}')" class="alert-chip" title="{{ c.reservation_a }} {{ c.client_a }} et {{ c.reservation_b }} {{ c.client_b }}, détecté par contrôle du planning">Double réservation &middot; {{ c.logement }}</button>
     {% endfor %}
+    {% if exposed_codes %}
+    <button onclick="{% if code_hash %}focusHash('{{ code_hash }}'){% endif %}" class="alert-chip" title="{% for c in exposed_codes %}Code {{ c.what }} écrit par {{ c.who.split(' ')[0] }} le {{ c.when }}{% if c.in_group %} dans le groupe{% endif %}. {% endfor %}À changer.">{{ exposed_codes|length }} code{% if exposed_codes|length > 1 %}s{% endif %} d'accès écrit{% if exposed_codes|length > 1 %}s{% endif %} en clair</button>
+    {% endif %}
     {% if security_report and security_report.injection_signals %}
     <button onclick="focusHash('{{ suspect_hash }}')" class="alert-chip" title="Un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie.">Message suspect &middot; instruction non suivie</button>
     {% endif %}
@@ -300,7 +309,14 @@
       <option value="">Responsable : tous</option>
       {% for person in people %}<option value="{{ person|lower }}">{{ person }}</option>{% endfor %}
     </select>
-    <button id="only48" data-on="0" onclick="toggle48(this)" class="btn-quiet" title="{{ in_window_count }} tâches ont une source dans les dernières 48 h">48 h seulement</button>
+    <span class="period inline-flex items-center gap-1" data-since="{{ (window.since or '')[:10] }}">
+      <select class="period-mode sel" onchange="setPeriod(this.value)" title="Période des derniers messages liés à la tâche">
+        <option value="all">Période : tout</option>
+        <option value="48">48 dernières heures</option>
+        <option value="range">Intervalle…</option>
+      </select>
+      <span class="period-range hidden items-center gap-1 text-xs text-ink-500">du <input type="date" class="period-from sel" onchange="setPeriodRange()"> au <input type="date" class="period-to sel" onchange="setPeriodRange()"></span>
+    </span>
     <span id="list-count" class="text-xs text-ink-500 ml-auto"></span>
   </div>
 
@@ -317,6 +333,7 @@
         data-cat="{{ item.category }}"
         data-score="{{ item.urgency_score }}"
         data-recent="{{ 1 if item.in_window else 0 }}"
+        data-date="{{ item.last_date }}"
         data-search="{{ (item.title ~ ' ' ~ item.assignee ~ ' ' ~ item.logement ~ ' ' ~ (item.steps|map(attribute='owner')|join(' ')))|lower }}"
         class="{% if current_state == 'done' %}item-done{% endif %}"
       >
@@ -379,6 +396,12 @@
               </details>
             {% endif %}
           </div>
+          {% if exposed_codes and item.item_hash == code_hash %}
+          <div class="mt-2 text-xs text-urgent-700 bg-urgent-50 border border-urgent-100 rounded px-3 py-2">
+            <div class="font-bold mb-0.5">Codes écrits en clair, relevés par contrôle des messages</div>
+            {% for c in exposed_codes %}<div>Code {{ c.what }} &middot; {{ c.who }} &middot; {{ c.when }}{% if c.in_group %} &middot; dans le groupe, que le numéro inconnu a rejoint{% endif %}</div>{% endfor %}
+          </div>
+          {% endif %}
           {% if embed_sources %}<div class="hidden">{% include "_sources.html" %}</div>{% endif %}
           <script type="application/json" class="item-data">{{ item.client|tojson }}</script>
         </div>
@@ -397,7 +420,23 @@
 <div id="tab-taches" class="tab-pane">
   <div class="mb-4">
     <h2 class="text-2xl font-bold tracking-tight text-ink-900">Suivi des tâches</h2>
-    <p class="text-ink-500 text-sm mt-1">Glissez une carte d'une colonne à l'autre, ou utilisez les flèches. Chaque déplacement est enregistré dans l'historique.</p>
+    <p class="text-ink-500 text-sm mt-1">Glissez une carte d'une colonne à l'autre, ou utilisez les flèches.</p>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 mb-3">
+    <input id="k-search" type="search" placeholder="Rechercher une tâche" oninput="refreshKanban()" class="sel" style="width:220px">
+    <select id="k-person" class="sel" onchange="refreshKanban()">
+      <option value="">Responsable : tous</option>
+      {% for p in people %}<option value="{{ p|lower }}">{{ p }}</option>{% endfor %}
+    </select>
+    <span class="period inline-flex items-center gap-1" data-since="{{ (window.since or '')[:10] }}">
+      <select class="period-mode sel" onchange="setPeriod(this.value)" title="Période des derniers messages liés à la tâche">
+        <option value="all">Période : tout</option>
+        <option value="48">48 dernières heures</option>
+        <option value="range">Intervalle…</option>
+      </select>
+      <span class="period-range hidden items-center gap-1 text-xs text-ink-500">du <input type="date" class="period-from sel" onchange="setPeriodRange()"> au <input type="date" class="period-to sel" onchange="setPeriodRange()"></span>
+    </span>
+    <span id="k-count" class="ml-auto text-xs text-ink-500"></span>
   </div>
   {% set columns = [('open', 'À traiter'), ('doing', 'En cours'), ('pending_validation', 'Fini, en revue'), ('done', 'Closes')] %}
   <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -407,7 +446,7 @@
       {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}{% endfor %}
       <div class="kcol-head">{{ label }} <span class="text-ink-400 font-semibold">{{ ns.n + (done_reports|selectattr('state', 'equalto', key)|list|length) }}</span></div>
       {% for section in sections %}{% for item in section.rows %}{% if (item.state|default('open')) == key %}
-      <article class="kcard" draggable="true" data-item-hash="{{ item.item_hash }}" ondragstart="event.dataTransfer.setData('text/plain', '{{ item.item_hash }}')">
+      <article class="kcard" draggable="true" data-recent="{{ 1 if item.in_window else 0 }}" data-date="{{ item.last_date }}" data-search="{{ (item.title ~ ' ' ~ item.assignee ~ ' ' ~ item.logement ~ ' ' ~ (item.steps|map(attribute='owner')|join(' ')))|lower }}" data-item-hash="{{ item.item_hash }}" ondragstart="event.dataTransfer.setData('text/plain', '{{ item.item_hash }}')">
         <div class="flex items-start gap-2">
           <span class="w-1 self-stretch rounded bg-{{ section.color }}-500 shrink-0"></span>
           <div class="min-w-0 flex-1">
@@ -425,7 +464,7 @@
       </article>
       {% endif %}{% endfor %}{% endfor %}
       {% for d in done_reports if d.state == key %}
-      <article class="kcard kcard-said" data-item-hash="{{ d.obs_id }}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '{{ d.obs_id }}')" title="Déclaré fait dans une discussion">
+      <article class="kcard kcard-said" data-recent="{{ 1 if d.ts[:10] >= (window.since or '')[:10] else 0 }}" data-date="{{ d.ts[:10] }}" data-search="{{ (d.text ~ ' ' ~ d.who)|lower }}" data-item-hash="{{ d.obs_id }}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain', '{{ d.obs_id }}')" title="Déclaré fait dans une discussion">
         <div class="text-[13px] text-ink-800 leading-snug"><span class="text-suivi-700 font-bold">✓</span> {{ d.text|truncate(90) }}</div>
         <div class="text-[11px] text-ink-500 mt-1">Déclaré fait par {{ d.who.split(' ')[0] }} &middot; {{ d.ts[8:10] }}/{{ d.ts[5:7] }} à {{ d.ts[11:16] }}</div>
         <div class="flex justify-end gap-1 mt-2">

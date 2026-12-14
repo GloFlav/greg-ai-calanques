@@ -322,3 +322,38 @@ def done_reports(since_iso: str, db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
             seen.add((r["sender"], r["ts"], text))
             out.append({"who": r["sender"], "ts": r["ts"], "text": text, "obs_id": r["obs_id"]})
     return out
+
+
+_CODE_WRITTEN = re.compile(r"\bcodes?\b[^.?!\n]{0,40}?\b(\d{4,6}[A-Z]?)\b", re.I)
+_CODE_REPLY = re.compile(r"^\s*(oui|ouais|yes|c'est)?\s*(\d{4,6}[A-Z]?)\s*$", re.I)
+_CODE_SUBJECT = re.compile(r"\bcodes?\s+(?:de\s+la\s+|du\s+|de\s+l'|d'|des\s+)?((?:bo[iî]te|local|porte|digicode|wifi)[\w' ]{0,24}?)(?=\s+(?:c'est|est|à|a)\b|\s*[:?]|$)", re.I)
+
+
+def exposed_codes(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Codes d'acces ecrits en clair dans une discussion (regle, sans IA). Le code lui-meme n'est jamais renvoye."""
+    init_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT obs_id, sender, ts, text, source_file FROM observation WHERE source_type = 'whatsapp' "
+            "AND (text LIKE '%code%' OR length(text) <= 12) ORDER BY ts"
+        ).fetchall()
+    finally:
+        conn.close()
+    out: dict[tuple, dict] = {}
+    for r in rows:
+        text = r["text"] or ""
+        m = _CODE_WRITTEN.search(text)
+        if not m:
+            continue
+        subject = _CODE_SUBJECT.search(text)
+        what = re.sub(r"\s+", " ", subject.group(1)).strip() if subject else "accès"
+        chat = (r["source_file"] or "").split("/")[0]
+        group = "Équipe" in chat or "Terrain" in chat or chat == "WhatsApp"
+        key = (r["sender"], r["ts"])  # un meme message exporte dans deux discussions ne compte qu'une fois
+        prev = out.get(key)
+        if prev and (prev["in_group"] or not group):
+            continue
+        out[key] = {"what": what, "who": r["sender"], "ts": r["ts"], "obs_id": r["obs_id"], "in_group": group}
+    return sorted(out.values(), key=lambda e: e["ts"], reverse=True)

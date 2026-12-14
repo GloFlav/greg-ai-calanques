@@ -308,13 +308,65 @@ function clearAssigneeFilter() {
 }
 
 let currentCat = 'all';
-let only48 = false;
+// Periode : tout, 48 dernieres heures, ou intervalle de dates. Le meme reglage vaut pour la liste et le Kanban.
+const period = { mode: 'all', from: '', to: '' };
 
-function toggle48(btn) {
-  only48 = !only48;
-  btn.dataset.on = only48 ? '1' : '0';
-  btn.classList.toggle('on', only48);
+function inPeriod(el) {
+  if (period.mode === '48') return el.dataset.recent === '1';
+  if (period.mode === 'range') {
+    const d = el.dataset.date || '';
+    if (!d) return false;
+    return (!period.from || d >= period.from) && (!period.to || d <= period.to);
+  }
+  return true;
+}
+
+function syncPeriodControls() {
+  document.querySelectorAll('.period').forEach(p => {
+    p.querySelector('.period-mode').value = period.mode;
+    p.querySelector('.period-range').classList.toggle('on', period.mode === 'range');
+    p.querySelector('.period-from').value = period.from;
+    p.querySelector('.period-to').value = period.to;
+  });
+}
+
+function setPeriod(mode) {
+  period.mode = mode;
+  if (mode === 'range' && !period.from) {
+    period.from = document.querySelector('.period')?.dataset.since || '';
+  }
+  syncPeriodControls();
   refreshList();
+  refreshKanban();
+}
+
+function setPeriodRange() {
+  const src = event.target.closest('.period');
+  period.from = src.querySelector('.period-from').value;
+  period.to = src.querySelector('.period-to').value;
+  syncPeriodControls();
+  refreshList();
+  refreshKanban();
+}
+
+function refreshKanban() {
+  const q = (document.getElementById('k-search')?.value || '').toLowerCase().trim();
+  const person = document.getElementById('k-person')?.value || '';
+  let shown = 0, total = 0;
+  document.querySelectorAll('.kcol').forEach(col => {
+    let n = 0;
+    col.querySelectorAll('.kcard').forEach(card => {
+      const text = card.dataset.search || '';
+      const ok = inPeriod(card) && (!q || text.includes(q)) && (!person || text.includes(person));
+      card.style.display = ok ? '' : 'none';
+      total++;
+      if (ok) { n++; shown++; }
+    });
+    const badge = col.querySelector('.kcol-head span');
+    if (badge) badge.textContent = n;
+  });
+  const c = document.getElementById('k-count');
+  if (c) c.textContent = shown === total ? `${total} cartes` : `${shown} cartes sur ${total}`;
 }
 
 function setCat(cat) {
@@ -337,13 +389,13 @@ function refreshList() {
       if (currentCat === 'done') ok = done;
       else if (currentCat !== 'all') ok = !done && art.dataset.cat === currentCat;
       if (ok && q) ok = art.dataset.search.includes(q);
-      if (ok && only48) ok = art.dataset.recent === '1';
+      if (ok) ok = inPeriod(art);
       if (ok && person) ok = art.dataset.search.includes(person);
       art.style.display = ok ? '' : 'none';
       if (ok) { any = true; shown++; }
     });
     sec.style.display = any ? '' : 'none';
-    if (currentCat !== 'all' || q || only48 || person) sec.classList.remove('folded');
+    if (currentCat !== 'all' || q || period.mode !== 'all' || person) sec.classList.remove('folded');
   });
   const c = document.getElementById('list-count');
   if (c) c.textContent = shown + (shown > 1 ? ' tâches affichées' : ' tâche affichée');
@@ -352,9 +404,27 @@ function refreshList() {
 function clearFilters() {
   const search = document.getElementById('search'); if (search) search.value = '';
   const person = document.getElementById('f-person'); if (person) person.value = '';
-  only48 = false;
-  const b48 = document.getElementById('only48'); if (b48) b48.classList.remove('on');
+  period.mode = 'all';
+  syncPeriodControls();
   setCatQuiet('all');
+  refreshKanban();
+}
+
+// Surbrillance de ce vers quoi un clic vient d'amener : l'oeil trouve tout de suite la cible.
+function highlight(...els) {
+  els.filter(Boolean).forEach(el => {
+    el.classList.remove('flash');
+    void el.offsetWidth;  // relance l'animation si l'element etait deja en surbrillance
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 2500);
+  });
+}
+
+function highlightResults(control) {
+  const rows = [...document.querySelectorAll('.section-block article')].filter(a => a.style.display !== 'none');
+  rows.forEach(a => a.closest('.section-block').classList.remove('folded'));
+  highlight(control, ...rows);
+  return rows.length;
 }
 
 function revealTask(art) {
@@ -365,9 +435,9 @@ function revealTask(art) {
   const block = art.closest('.section-block');
   block.style.display = '';
   block.classList.remove('folded');
-  art.classList.add('open', 'flash');
+  art.classList.add('open');
   setTimeout(() => art.scrollIntoView({ behavior: 'auto', block: 'center' }), 60);
-  setTimeout(() => art.classList.remove('flash'), 1700);
+  highlight(art);
 }
 
 function focusHash(hash) {
@@ -391,7 +461,7 @@ function filterText(text) {
   document.getElementById('f-person').value = '';
   document.getElementById('search').value = text;
   setCat('all');
-  const n = [...document.querySelectorAll('.section-block article')].filter(a => a.style.display !== 'none').length;
+  const n = highlightResults(document.getElementById('search'));
   showToast(n ? `${n} tâche(s) liée(s) à « ${text} »` : `Aucune tâche liée à « ${text} »`, 'info');
 }
 
@@ -403,11 +473,15 @@ function filterPerson(name) {
   sel.value = opt ? opt.value : '';
   if (!opt) document.getElementById('search').value = first;
   setCat('all');
+  const n = highlightResults(opt ? sel : document.getElementById('search'));
+  showToast(n ? `${n} tâche(s) pour ${first}` : `Aucune tâche pour ${first}`, 'info');
 }
 
 async function softReload() {
   // Mise a jour en place : on recupere la page a jour et on remplace le contenu, sans rechargement.
   const keep = {
+    ksearch: document.getElementById('k-search')?.value || '',
+    kperson: document.getElementById('k-person')?.value || '',
     open: [...document.querySelectorAll('.section-block article.open')].map(a => a.dataset.itemHash),
     unfolded: [...document.querySelectorAll('.section-block:not(.folded)')].map(b => b.dataset.sectionKey),
     tab: (document.querySelector('.tab-pane.actif') || {}).id,
@@ -424,8 +498,11 @@ async function softReload() {
   keep.open.forEach(h => document.querySelector(`.section-block article[data-item-hash="${h}"]`)?.classList.add('open'));
   document.getElementById('search').value = keep.search;
   document.getElementById('f-person').value = keep.person;
-  const b48 = document.getElementById('only48'); if (b48) b48.classList.toggle('on', only48);
+  const ks = document.getElementById('k-search'); if (ks) ks.value = keep.ksearch || '';
+  const kp = document.getElementById('k-person'); if (kp) kp.value = keep.kperson || '';
+  syncPeriodControls();
   setCatQuiet(currentCat);
+  refreshKanban();
   window.scrollTo(0, keep.y);
 }
 
@@ -484,3 +561,5 @@ window.addEventListener('hashchange', () => {
   const h = (location.hash || '').replace('#', '');
   if (h && document.getElementById('tab-' + h)) switchTab(null, h);
 })();
+
+refreshKanban();

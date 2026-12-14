@@ -232,6 +232,8 @@ def render_dashboard(
         srcs = [observations_index.get(sid) or {} for sid in item.get("source_ids", [])]
         item["recent_sources"] = sum(1 for o in srcs if (o.get("meta") or {}).get("window") != "contexte")
         item["in_window"] = item["recent_sources"] > 0 or not srcs
+        # Date du dernier message lie a la tache : sert au filtre de periode (tout, 48 h, intervalle).
+        item["last_date"] = max((str(o.get("timestamp") or "")[:10] for o in srcs), default="")
     # Donnees de demonstration (meteo, PMS, connecteurs) volontairement non affichees :
     # la page ne montre que ce qui vient de l'export.
     forecast = None
@@ -245,7 +247,18 @@ def render_dashboard(
 
     security_report = analysis_result.get("security_report") or {}
     cross_check = analysis_result.get("cross_check_report") or {}
+    try:
+        from .queries import exposed_codes
+        codes = exposed_codes()
+    except Exception:
+        codes = []
+    for c in codes:
+        c["when"] = _format_short(c["ts"])
+    code_hash = next((i.get("item_hash", "") for i in items if "code" in i.get("title", "").lower()), "")
+
     context = dict(
+        exposed_codes=codes,
+        code_hash=code_hash,
         embed_sources=embed_sources,
         briefing=analysis_result.get("briefing", ""),
         headlines=analysis_result.get("headlines") or [],

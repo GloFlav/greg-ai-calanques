@@ -16,13 +16,14 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                            # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (58 tests).
+`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (59 tests).
 
 ## Ce que fait la page
 
 - **Point du matin** : quatre lignes à mot-clé, alertes cliquables, puis une ligne par tâche classée par priorité, avec responsable, échéance et compteur de sous-tâches.
 - **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources, chacune sous sa forme (bulle de message, mail avec objet et pièce jointe, lignes du planning concernées, photo, PDF, vocal écoutable) avec auteur et horodatage.
-- **Filtres** : priorité, responsable, « 48 h seulement », recherche. Planning du jour, échéances et « À relancer » dans la colonne de droite.
+- **Filtres** : priorité, responsable, recherche et période (tout, 48 dernières heures, intervalle de dates), sur la liste comme sur le Kanban. Planning du jour, échéances et « À relancer » dans la colonne de droite.
+- **Clic qui redirige** : la tâche ou les lignes visées passent en surbrillance.
 - **Suivi** : tableau Kanban par état (à traiter, en cours, fini en revue, close), par glisser-déposer ou flèches. Ce que l'équipe a déclaré fait dans les discussions arrive dans « Fini, en revue » ; Sabrina valide pour clore.
 - **Équipe** : au clic sur une personne, sa fiche s'ouvre sur place (tâches et sous-tâches, demandes restées sans réponse, ce qu'elle a déclaré fait, absences annoncées).
 - **Historique** : chaque analyse, ce qu'elle a changé, chaque action, chaque relance préparée, vocabulaire appris.
@@ -41,7 +42,7 @@ python app.py                            # http://localhost:8765
 | Choix | Raison |
 |---|---|
 | Le code lit, l'IA raisonne | WhatsApp (zips imbriqués, doublons d'export écartés), `.mbox` avec PDF joints, CSV, photos, vocaux sont lus par le code. Claude Sonnet 5.5 croise et priorise via un outil à schéma JSON ; il ne produit pas de HTML. |
-| Ce qui se calcule ne passe pas par l'IA | Par requête ou règle : double réservation (chevauchement de dates), planning du jour, échéances triées, demandes restées sans réponse, absences annoncées, salutations écartées, réponses courtes classées (« done », « je m'en occupe », « je peux pas »). |
+| Ce qui se calcule ne passe pas par l'IA | Par requête ou règle : codes d'accès écrits en clair dans une discussion (signalés sans jamais être recopiés), double réservation (chevauchement de dates), planning du jour, échéances triées, demandes restées sans réponse, absences annoncées, salutations écartées, réponses courtes classées (« done », « je m'en occupe », « je peux pas »). |
 | Tout est historisé, l'IA ne relit pas | Chaque message a un identifiant stable et est enregistré en base. Une nouvelle analyse n'envoie à l'IA que les messages nouveaux, plus la liste des tâches existantes à mettre à jour. Sans nouveauté, aucun appel. |
 | Vocaux transcrits en local | `faster-whisper`, sans service externe. Chaque transcription est gardée par empreinte du fichier et n'est jamais refaite. |
 | Toute tâche cite ses sources | Une tâche qui cite une source inexistante est rejetée par le code. |

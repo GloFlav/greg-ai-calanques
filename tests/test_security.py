@@ -100,3 +100,24 @@ def test_injection_francaise_detectee():
 def test_message_normal_francais_non_flague():
     from src.security import score_injection
     assert score_injection("Goudes 12 terminé, clés remises dans la boîte") == 0
+
+
+def test_codes_ecrits_en_clair_detectes_sans_les_renvoyer(tmp_path):
+    import sqlite3
+    from src.db import init_db
+    from src.queries import exposed_codes
+    db = tmp_path / "t.db"
+    init_db(db)
+    conn = sqlite3.connect(str(db))
+    rows = [
+        ("o1", "whatsapp", "WhatsApp Chat - Équipe Terrain/_chat.txt", "2026-11-18T14:22:27", "Karim Haddad", "code boîte Canebière c'est toujours 4821 ?"),
+        ("o2", "whatsapp", "WhatsApp Chat - Karim Haddad/_chat.txt", "2026-12-04T15:12:46", "Karim Haddad", "je viens de donner le code du local à Lucas : 1907B."),
+        ("o3", "whatsapp", "WhatsApp Chat - Équipe Terrain/_chat.txt", "2026-12-01T10:00:00", "Julie Martin", "il manque le nouveau code wifi"),
+        ("o4", "whatsapp", "WhatsApp Chat - Équipe Terrain/_chat.txt", "2026-12-02T10:00:00", "Julie Martin", "arrivée à 16h30, 4 personnes"),
+    ]
+    conn.executemany("INSERT INTO observation (obs_id, source_type, source_file, ts, sender, text) VALUES (?,?,?,?,?,?)", rows)
+    conn.commit(); conn.close()
+    found = exposed_codes(db)
+    assert [f["obs_id"] for f in found] == ["o2", "o1"]
+    assert found[1]["in_group"] is True and "canebi" in found[1]["what"].lower()
+    assert not any("4821" in str(f) or "1907" in str(f) for f in found)
