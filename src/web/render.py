@@ -261,10 +261,13 @@ def render_dashboard(
         if i.get("state") == "done":
             continue
         for idx, st in enumerate(i.get("steps", [])):
-            if st.get("owner", "").strip() == me and not st.get("done"):
+            if st.get("owner", "").strip() == me:
                 my_actions.append({"hash": i.get("item_hash", ""), "index": idx, "text": st["text"],
+                                   "done": bool(st.get("done")),
                                    "task": i.get("title", ""), "category": i.get("category"),
                                    "deadline": i.get("deadline", "")})
+    # Les actions faites restent visibles, cochees, en fin de liste : on peut les decocher.
+    my_actions.sort(key=lambda a: a["done"])
     waiting_me = [r for r in pending if r["to"].startswith(me)]
 
     context = dict(

@@ -278,7 +278,8 @@
   <section id="my-actions" class="bg-white border-2 border-greg-600 rounded-lg mb-3">
     <div class="flex items-center gap-2 px-4 pt-3 pb-1">
       <h3 class="text-sm font-bold text-ink-900">À vous de faire</h3>
-      <span id="my-count" class="text-xs font-bold text-white bg-greg-600 rounded-full px-2 py-0.5">{{ my_actions|length }}</span>
+      {% set my_done = my_actions|selectattr('done')|list|length %}<span id="my-count" class="text-xs font-bold text-white bg-greg-600 rounded-full px-2 py-0.5" title="Actions restantes">{{ my_actions|length - my_done }}</span>
+      {% if my_done %}<span class="text-xs font-semibold text-suivi-700">{{ my_done }} faite{% if my_done > 1 %}s{% endif %}</span>{% endif %}
       <span class="text-xs text-ink-500">vos actions, de la plus urgente à la moins urgente</span>
       {% if my_actions|length > 5 %}<button class="btn-quiet ml-auto" onclick="document.getElementById('my-actions').classList.toggle('all')">Tout voir / réduire</button>{% endif %}
     </div>
@@ -291,8 +292,8 @@
     {% endfor %}
     <ul class="px-4 pb-2">
       {% for a in my_actions %}
-      <li class="mine {% if loop.index > 5 %}mine-more{% endif %}">
-        <input type="checkbox" data-step="{{ a.hash }}-{{ a.index }}" class="mt-1" onchange="toggleStep(this, {{ a.index }}, '{{ a.hash }}')" aria-label="Marquer fait" />
+      <li class="mine {% if a.done %}mine-done{% elif loop.index > 5 %}mine-more{% endif %}">
+        <input type="checkbox" data-step="{{ a.hash }}-{{ a.index }}" class="mt-1" {% if a.done %}checked{% endif %} onchange="toggleStep(this, {{ a.index }}, '{{ a.hash }}')" aria-label="Marquer fait ou non fait" title="Cocher quand c'est fait ; décocher pour annuler" />
         <span class="mine-bar bg-{{ {'urgent':'urgent','action_jour':'action','suivi':'suivi'}.get(a.category, 'info') }}-500"></span>
         <div class="flex-1 min-w-0">
           <div class="text-[13px] text-ink-900 leading-snug">{{ a.text }}</div>
