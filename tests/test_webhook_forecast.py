@@ -128,3 +128,15 @@ def test_echeances_triees_par_date():
     from src.render import _deadline_key
     d = ["12/12 16h00", "10/12", "10/12 12h00", "15/12", "10/12 14h00"]
     assert sorted(d, key=_deadline_key) == ["10/12 12h00", "10/12 14h00", "10/12", "12/12 16h00", "15/12"]
+
+
+def test_double_reservation_fusionnee_avec_la_tache_ia():
+    from src.cross_check import BookingConflict, merge_booking_conflicts
+    c = BookingConflict("Studio Joliette", "R2735", "R2734", "Amélie Roux", "Sven Larsen",
+                        "13/12/2026 14:00", "16/12/2026 11:00", "13/12/2026 18:00", "15/12/2026 11:00",
+                        "2026-12-13T18:00:00", "2026-12-15T11:00:00")
+    ia = {"title": "Studio Joliette : conflit 13/12, deux réservations", "logement": "Studio Joliette",
+          "category": "action_jour", "urgency_score": 70, "source_ids": ["data-3"]}
+    out = merge_booking_conflicts([ia], [c])
+    assert len(out) == 1 and out[0]["category"] == "urgent" and out[0]["urgency_score"] >= 90
+    assert len(merge_booking_conflicts([{"title": "Autre", "logement": "T3 Prado"}], [c])) == 2

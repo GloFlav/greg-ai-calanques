@@ -43,6 +43,8 @@
   .tile-l { font-size:11px; color:#46505E; font-weight:500; }
   .btn-quiet { font-size:12px; padding:4px 10px; border-radius:6px; background:white; border:1px solid #E3E7ED; color:#1F2733; font-weight:500; }
   .btn-quiet:hover { background:#F6F8FB; }
+  .filter-select { font-size:12px; padding:6px 8px; border:1px solid #E3E7ED; border-radius:8px; background:white; color:#1F2733; cursor:pointer; }
+  .btn-quiet.on { background:#EAF3FB; border-color:#1E6FB8; color:#1E6FB8; font-weight:600; }
   .icon-btn { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #E3E7ED; border-radius:8px; background:white; color:#46505E; }
   .icon-btn:hover { background:#F6F8FB; color:#1E6FB8; }
   .icon-btn[data-dir="asc"] svg { transform: scaleY(-1); }
@@ -65,9 +67,30 @@
   @media (prefers-reduced-motion: reduce) { article.flash { animation:none; } }
   .checks { list-style:none; margin:0; padding:0; font-size:13px; color:#1F2733; }
   .checks li { padding:3px 0; line-height:1.45; }
-  .checks input:checked + .step-text { color:#5B6573; text-decoration:line-through; }
+  .checks input:checked ~ .step-text { color:#5B6573; text-decoration:line-through; }
+  .owner { flex:none; cursor:pointer; }
+  button.owner:hover, .person:hover { text-decoration:underline; color:#124A7A; }
+  .owner-none { background:#F0F2F5; color:#5B6573; cursor:default; }
+  .person { color:inherit; font-weight:500; }
   .side-link { display:block; width:100%; text-align:left; font-size:12px; padding:5px 6px; border-radius:6px; }
   .side-link:hover { background:#EAF3FB; }
+  .owner { display:inline-block; font-size:11px; font-weight:600; color:#185C99; background:#EAF3FB; border-radius:4px; padding:0 6px; margin-right:6px; }
+  .group-head { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:700; color:#46505E; text-transform:uppercase; letter-spacing:.05em; margin-bottom:6px; }
+  .group-head .chev { transform: rotate(90deg); }
+  .section-block.folded .group-head .chev { transform:none; }
+  .section-block.folded .rows { display:none; }
+  details.due { font-size:12px; border-bottom:1px solid #F0F2F5; }
+  details.due:last-child { border-bottom:0; }
+  details.due > summary { list-style:none; cursor:pointer; display:flex; gap:6px; padding:5px 4px; border-radius:6px; }
+  details.due > summary::-webkit-details-marker { display:none; }
+  details.due > summary:hover { background:#EAF3FB; }
+  .due-title { color:#1F2733; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+  details.due[open] .due-title { display:none; }
+  .due-body { padding:2px 4px 8px; color:#1F2733; line-height:1.4; }
+  .heads { list-style:none; margin:0; font-size:13px; color:#1F2733; }
+  .heads li { padding:3px 0; line-height:1.45; }
+  .kw { font-weight:700; color:#124A7A; margin-right:8px; }
+  .kw:hover { text-decoration:underline; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -113,6 +136,11 @@
   }
   .mini-card { background: white; border: 1px solid #E3E7ED; border-radius: 8px; padding: 10px 12px; }
   .mini-card-title { font-size: 10px; font-weight: 700; color: #5B6573; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .sidebar { display:flex; flex-direction:column; }
+  .side-foot { margin-top:auto; padding-top:12px; border-top:1px solid #E3E7ED; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .avatar { flex:none; width:32px; height:32px; border-radius:50%; background:#EAF3FB; color:#185C99; font-size:12px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; }
+  .avatar-sq { border-radius:8px; background:#F0F2F5; color:#1F2733; }
+  .workspace { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid #E3E7ED; border-radius:10px; margin-bottom:14px; }
   .nav-item {
     display: flex; align-items: center; gap: 10px;
     padding: 9px 12px; border-radius: 8px; cursor: pointer;
@@ -151,6 +179,7 @@
     {% endif %}
     <h1 class="text-base font-bold text-ink-900 tracking-tight">Greg AI</h1>
   </div>
+  <div class="workspace"><span class="avatar avatar-sq" aria-hidden="true">C</span><div><div class="text-sm font-semibold text-ink-900">Calanques &amp; Co</div><div class="text-[11px] text-ink-500">14 logements &middot; Marseille</div></div></div>
 
   <div class="nav-label">Pilotage</div>
   <nav class="flex flex-col gap-0.5">
@@ -172,11 +201,17 @@
     </a>
   </nav>
 
-  <div class="mt-auto pt-6">
-    <form method="POST" action="/logout" class="px-2">
-      <button type="submit" class="nav-item w-full text-left text-ink-400 hover:text-urgent-700">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
-        Se déconnecter
+  <div class="side-foot">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <span class="avatar" aria-hidden="true">SB</span>
+      <div class="min-w-0">
+        <div class="text-sm font-semibold text-ink-900 truncate">Sabrina Benali</div>
+        <div class="text-[11px] text-ink-500">Responsable &middot; session ouverte</div>
+      </div>
+    </div>
+    <form method="POST" action="/logout">
+      <button type="submit" class="icon-btn" title="Se déconnecter" aria-label="Se déconnecter">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
       </button>
     </form>
   </div>
@@ -189,10 +224,12 @@
 
   <div class="flex items-end justify-between gap-4 mb-3 flex-wrap">
     <div>
-      <div class="text-[11px] font-bold text-greg-700 uppercase tracking-wider">Briefing de Sabrina</div>
-      <h2 class="text-2xl font-bold tracking-tight text-ink-900 first-letter:uppercase">{{ generated_at }}</h2>
+      <div class="text-[11px] font-bold text-greg-700 uppercase tracking-wider">Point du matin</div>
+      <h2 class="text-2xl font-bold tracking-tight text-ink-900">Bonjour Sabrina</h2>
+      <div class="text-sm text-ink-500 first-letter:uppercase">{{ generated_at }}</div>
     </div>
-    <p class="text-xs text-ink-500 text-right">Calanques &amp; Co &middot; export arrêté le 09/12 vers 20h<br/>Priorité aux dernières 48 h, contexte antérieur conservé</p>
+    <p class="text-xs text-ink-500 text-right">Calanques &amp; Co &middot; données arrêtées au 09/12, 20h<br/>
+      {% if window %}<strong class="text-ink-700">Fenêtre 48 h : {{ window.recent }} messages et pièces lus</strong> &middot; {{ window.context }} messages antérieurs gardés en contexte{% endif %}</p>
   </div>
 
   {% set ns = namespace(urgent=0, action=0, suivi=0, info=0, done=0) %}
@@ -209,17 +246,21 @@
     <button onclick="setCat('urgent', this)" class="tile" data-cat="urgent"><span class="tile-n text-urgent-700">{{ ns.urgent }}</span><span class="tile-l">À traiter maintenant</span></button>
     <button onclick="setCat('action_jour', this)" class="tile" data-cat="action_jour"><span class="tile-n text-action-700">{{ ns.action }}</span><span class="tile-l">Actions du jour</span></button>
     <button onclick="setCat('suivi', this)" class="tile" data-cat="suivi"><span class="tile-n text-suivi-700">{{ ns.suivi }}</span><span class="tile-l">À suivre</span></button>
-    <button onclick="setCat('done', this)" class="tile" data-cat="done"><span class="tile-n text-ink-500">{{ ns.done }}</span><span class="tile-l">Traités</span></button>
+    <button onclick="setCat('done', this)" class="tile" data-cat="done"><span class="tile-n text-ink-500">{{ ns.done }}</span><span class="tile-l">Closes</span></button>
   </div>
 
-  {% if briefing %}
+  {% if headlines %}
+  <ul class="heads bg-greg-50 border border-greg-200 rounded-lg px-4 py-2 mb-3">
+    {% for h in headlines %}<li><button type="button" onclick="focusItem('{{ h.keyword|lower|e }}')" class="kw">{{ h.keyword }}</button>{{ h.text }}</li>{% endfor %}
+  </ul>
+  {% elif briefing %}
   <ul class="steps bg-greg-50 border border-greg-200 rounded-lg px-4 py-2.5 mb-3">
     {% for line in briefing.split('. ') if line.strip() %}<li>{{ line.strip().rstrip('.') }}</li>{% endfor %}
   </ul>
   {% endif %}
 
   {% for c in (cross_check.conflicts if cross_check else []) %}
-  <button onclick="focusItem('{{ c.logement|lower|e }}', 'double')" class="alert-line">
+  <button onclick="focusHash('{{ conflict_hash }}')" class="alert-line">
     <strong>Double réservation &middot; {{ c.logement }}</strong> :
     {{ c.reservation_a }} {{ c.client_a }} ({{ c.arrival_a[:5] }} &rarr; {{ c.departure_a[:5] }}) et
     {{ c.reservation_b }} {{ c.client_b }} ({{ c.arrival_b[:5] }} &rarr; {{ c.departure_b[:5] }}).
@@ -227,7 +268,7 @@
   </button>
   {% endfor %}
   {% if security_report and security_report.injection_signals %}
-  <button onclick="focusItem('suspect', 'codes')" class="alert-line">
+  <button onclick="focusHash('{{ suspect_hash }}')" class="alert-line">
     <strong>Message suspect</strong> : un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie.
     <span class="underline">Voir le point</span>
   </button>
@@ -241,12 +282,27 @@
     <button id="expand-toggle" data-open="0" onclick="toggleExpandAll(this)" class="icon-btn" title="Tout déplier" aria-label="Tout déplier ou replier">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg>
     </button>
+    <select id="f-cat" onchange="setCat(this.value)" class="filter-select" aria-label="Filtrer par priorité">
+      <option value="all">Priorité : toutes</option>
+      <option value="urgent">À traiter maintenant</option>
+      <option value="action_jour">Actions du jour</option>
+      <option value="suivi">À suivre</option>
+      <option value="info">Infos</option>
+      <option value="done">Closes</option>
+    </select>
+    <select id="f-person" onchange="refreshList()" class="filter-select" aria-label="Filtrer par responsable">
+      <option value="">Responsable : tous</option>
+      {% for person in people %}<option value="{{ person|lower }}">{{ person }}</option>{% endfor %}
+    </select>
+    <button id="only48" data-on="0" onclick="toggle48(this)" class="btn-quiet" title="{{ in_window_count }} tâches ont une source dans les dernières 48 h">48 h seulement</button>
     <span id="list-count" class="text-xs text-ink-500 ml-auto"></span>
   </div>
 
   {% for section in sections %}
-  <section class="mb-4 section-block" data-section-key="{{ section.key }}">
-    <h3 class="text-[11px] font-bold text-ink-500 uppercase tracking-wider mb-1.5">{{ section.label }} &middot; {{ section.rows|length }}</h3>
+  <section class="mb-4 section-block {% if section.key in ['suivi', 'info'] %}folded{% endif %}" data-section-key="{{ section.key }}">
+    <button class="group-head" onclick="this.parentNode.classList.toggle('folded')" aria-label="Replier ou déplier le groupe">
+      <span class="chev">&rsaquo;</span>{{ section.label }} &middot; {{ section.rows|length }}
+    </button>
     <div class="rows bg-white border border-ink-200 rounded-lg divide-y divide-ink-100 overflow-hidden">
       {% for item in section.rows %}
       {% set current_state = item.state|default('open') %}
@@ -254,23 +310,24 @@
         data-item-hash="{{ item.item_hash|default('') }}"
         data-cat="{{ item.category }}"
         data-score="{{ item.urgency_score }}"
-        data-search="{{ (item.title ~ ' ' ~ item.assignee ~ ' ' ~ item.logement)|lower }}"
+        data-recent="{{ 1 if item.in_window else 0 }}"
+        data-search="{{ (item.title ~ ' ' ~ item.assignee ~ ' ' ~ item.logement ~ ' ' ~ (item.steps|map(attribute='owner')|join(' ')))|lower }}"
         class="{% if current_state == 'done' %}item-done{% endif %}"
       >
         <div class="row-head flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-ink-50" onclick="toggleRow(this)" role="button" tabindex="0" onkeydown="if(event.key==='Enter')toggleRow(this)">
           <span class="w-1 h-9 rounded bg-{{ section.color }}-500 shrink-0"></span>
           <div class="flex-1 min-w-0">
             <div class="item-title text-sm font-semibold text-ink-900 truncate">{{ item.title }}</div>
-            <div class="text-xs text-ink-500 truncate">{{ item.assignee }}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
+            <div class="text-xs text-ink-500 truncate">{% for person in item.assignee.split('/') if person.strip() %}<button type="button" class="person" onclick="event.stopPropagation(); filterPerson('{{ person.strip()|e }}')" title="Voir les tâches de {{ person.strip() }}">{{ person.strip() }}</button>{% if not loop.last %}, {% endif %}{% endfor %}{% if item.logement %} &middot; {{ item.logement }}{% endif %}</div>
           </div>
+          {% if not item.in_window %}<span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded bg-ink-100 text-ink-600" title="Aucune source dans les dernières 48 h : sujet plus ancien, remonté parce qu'il reste ouvert">Antérieur aux 48 h</span>{% endif %}
           {% if item.deadline %}<span class="hidden md:inline-flex shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-urgent-50 text-urgent-700 border border-urgent-100">Échéance {{ item.deadline }}</span>{% endif %}
-          {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Fait</span>
+          {% if current_state == 'done' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100">Close</span>
           {% elif current_state == 'doing' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-action-50 text-action-700 border border-action-100">En cours</span>
           {% elif current_state == 'pending_validation' %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-greg-50 text-greg-700 border border-greg-200">Validation attendue</span>
-          {% else %}<span class="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-ink-100 text-ink-700">En attente</span>{% endif %}
-          <span class="shrink-0 w-12 text-right text-[11px] font-bold tabular-nums text-{{ section.color }}-700" title="Score d'urgence estimé par l'IA, de 0 (information) à 100 (critique)">{{ item.urgency_score }}/100</span>
+          {% endif %}
+          <span class="shrink-0 w-7 text-right text-[11px] font-bold tabular-nums text-{{ section.color }}-700" title="Priorité estimée par l'IA : {{ item.urgency_score }} sur 100">{{ item.urgency_score }}</span>
           {% if item.steps %}<span class="step-count shrink-0 text-[11px] font-semibold tabular-nums text-ink-600 w-10 text-right" title="Sous-tâches faites">{{ item.steps_done }}/{{ item.steps|length }}</span>{% endif %}
-          <span class="hidden lg:inline shrink-0 text-[11px] text-ink-400 w-16 text-right">{{ item.source_ids|length }} source{% if item.source_ids|length > 1 %}s{% endif %}</span>
           <span class="chev shrink-0 text-ink-400">&rsaquo;</span>
         </div>
 
@@ -278,11 +335,10 @@
           {% if item.steps %}
           <ul class="checks mb-2">
             {% for step in item.steps %}
-            <li>
-              <label class="flex items-start gap-2 cursor-pointer">
-                <input type="checkbox" class="mt-0.5 accent-[#0F7B6C]" {% if step.done %}checked{% endif %} onchange="toggleStep(this, {{ loop.index0 }})" />
-                <span class="step-text">{% if step.owner %}<b>{{ step.owner }}</b> {% endif %}{{ step.text }}</span>
-              </label>
+            <li class="flex items-start gap-2">
+              <input type="checkbox" id="st-{{ item.item_hash }}-{{ loop.index0 }}" class="mt-1 accent-[#0F7B6C]" {% if step.done %}checked{% endif %} onchange="toggleStep(this, {{ loop.index0 }})" />
+              {% if step.owner %}<button type="button" class="owner" onclick="filterPerson('{{ step.owner|e }}')" title="Voir les tâches de {{ step.owner }}">{{ step.owner }}</button>{% else %}<span class="owner owner-none" title="Aucun responsable désigné dans les sources">À attribuer</span>{% endif %}
+              <label for="st-{{ item.item_hash }}-{{ loop.index0 }}" class="step-text cursor-pointer flex-1">{{ step.text }}</label>
             </li>
             {% endfor %}
           </ul>
@@ -297,7 +353,7 @@
             {% if current_state == 'done' %}
               <button onclick="setState(this,'open')" class="btn-quiet">Rouvrir</button>
             {% else %}
-              <button onclick="setState(this,'done')" class="text-xs px-2.5 py-1 rounded bg-suivi-500 text-white hover:bg-suivi-700 font-medium">Marquer fait</button>
+              <button onclick="setState(this,'done')" class="text-xs px-2.5 py-1 rounded bg-suivi-500 text-white hover:bg-suivi-700 font-medium">Clore la tâche</button>
               <button onclick="draftMail(this)" class="btn-quiet">Préparer une relance</button>
               <details class="more relative">
                 <summary class="btn-quiet inline-block">Plus</summary>
@@ -323,7 +379,7 @@
                 <div class="text-[11px] text-ink-500">
                   {% if src.sender %}<span class="font-semibold text-ink-700">{{ src.sender }}</span> &middot; {% endif %}
                   {% if src.timestamp %}{{ src.timestamp|replace('T', ' ')|truncate(16, True, '') }} &middot; {% endif %}
-                  {% if src.source_type in ['image', 'audio', 'pdf'] %}<a href="/media/{{ fname }}" target="_blank" class="text-greg-700 hover:underline">{{ fname }}</a>{% else %}{{ fname|replace('#msg', ', mail n°') }}{% endif %}
+                  {% if src.source_type in ['image', 'audio', 'pdf'] %}<a href="/media/{{ fname }}" target="_blank" class="text-greg-700 hover:underline">ouvrir le fichier</a>{% endif %}
                 </div>
                 {% if src.source_type == 'audio' %}
                 <audio controls preload="none" class="mt-1 h-8 w-full max-w-sm"><source src="/media/{{ fname }}" /></audio>
@@ -332,7 +388,7 @@
                 <a href="/media/{{ fname }}" target="_blank"><img src="/media/{{ fname }}" alt="Photo jointe : {{ fname }}" loading="lazy" class="mt-1 h-16 rounded border border-ink-200" onerror="this.remove()" /></a>
                 {% endif %}
                 {% if src.subject %}<div class="text-xs font-medium text-ink-800">{{ src.subject }}</div>{% endif %}
-                {% if src.text %}<div class="src-text">{{ src.text|replace('[IMAGE DECRITE] ', '')|replace('[VOCAL TRANSCRIT] ', '')|truncate(260) }}</div>{% endif %}
+                {% if src.text %}<div class="src-text">{{ src.text|replace('[IMAGE DECRITE] ', '')|replace('[VOCAL TRANSCRIT] ', '')|truncate(170) }}</div>{% endif %}
               </div>
             </div>
             {% endfor %}
@@ -475,10 +531,14 @@
     <div class="mini-card">
       <div class="mini-card-title">Échéances</div>
       {% for it in deadlines %}
-      <button onclick="focusHash('{{ it.item_hash }}')" class="side-link">
-        <span class="font-bold text-urgent-700">{{ it.deadline }}</span>
-        <span class="block text-ink-800 leading-snug">{{ it.title }}</span>
-      </button>
+      <details class="due">
+        <summary><span class="font-bold text-urgent-700 shrink-0">{{ it.deadline }}</span><span class="due-title">{{ it.title }}</span></summary>
+        <div class="due-body">
+          <p>{{ it.title }}</p>
+          <p class="text-ink-500">{{ it.assignee }}</p>
+          <button onclick="focusHash('{{ it.item_hash }}')" class="btn-quiet mt-1">Ouvrir la tâche &rarr;</button>
+        </div>
+      </details>
       {% endfor %}
     </div>
     {% endif %}
@@ -827,16 +887,26 @@ function clearAssigneeFilter() {
 }
 
 let currentCat = 'all';
+let only48 = false;
 
-function setCat(cat, btn) {
+function toggle48(btn) {
+  only48 = !only48;
+  btn.dataset.on = only48 ? '1' : '0';
+  btn.classList.toggle('on', only48);
+  refreshList();
+}
+
+function setCat(cat) {
   currentCat = cat;
-  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t === btn));
+  document.querySelectorAll('.tile').forEach(t => t.classList.toggle('active', t.dataset.cat === cat));
+  const sel = document.getElementById('f-cat'); if (sel) sel.value = cat;
   refreshList();
   document.getElementById('list-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function refreshList() {
   const q = (document.getElementById('search')?.value || '').toLowerCase().trim();
+  const person = document.getElementById('f-person')?.value || '';
   let shown = 0;
   document.querySelectorAll('.section-block').forEach(sec => {
     let any = false;
@@ -846,10 +916,13 @@ function refreshList() {
       if (currentCat === 'done') ok = done;
       else if (currentCat !== 'all') ok = !done && art.dataset.cat === currentCat;
       if (ok && q) ok = art.dataset.search.includes(q);
+      if (ok && only48) ok = art.dataset.recent === '1';
+      if (ok && person) ok = art.dataset.search.includes(person);
       art.style.display = ok ? '' : 'none';
       if (ok) { any = true; shown++; }
     });
     sec.style.display = any ? '' : 'none';
+    if (currentCat !== 'all' || q || only48 || person) sec.classList.remove('folded');
   });
   const c = document.getElementById('list-count');
   if (c) c.textContent = shown + (shown > 1 ? ' tâches affichées' : ' tâche affichée');
@@ -857,21 +930,23 @@ function refreshList() {
 
 function focusHash(hash) {
   switchTab(null, 'dashboard');
-  setCat('all', document.querySelector('.tile[data-cat="all"]'));
+  setCat('all');
   const art = document.querySelector(`.section-block article[data-item-hash="${hash}"]`);
   if (!art) { showToast('Tâche introuvable dans la liste', 'warn'); return; }
+  art.closest('.section-block').classList.remove('folded');
   art.classList.add('open', 'flash');
   setTimeout(() => art.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
   setTimeout(() => art.classList.remove('flash'), 1700);
 }
 
 function focusItem(...words) {
-  setCat('all', document.querySelector('.tile[data-cat="all"]'));
+  setCat('all');
   const art = [...document.querySelectorAll('.section-block article')].find(a => {
     const t = a.querySelector('.item-title').textContent.toLowerCase() + ' ' + a.dataset.search;
     return words.every(w => t.includes(w));
   });
   if (!art) { showToast('Point introuvable dans la liste', 'warn'); return; }
+  art.closest('.section-block').classList.remove('folded');
   art.classList.add('open', 'flash');
   art.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => art.classList.remove('flash'), 1700);
@@ -895,6 +970,16 @@ async function toggleStep(box, index) {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     update();
   } catch (e) { box.checked = !box.checked; showToast(`Non enregistré : ${e.message}`, 'error'); }
+}
+
+function filterPerson(name) {
+  switchTab(null, 'dashboard');
+  const first = name.trim().split(/\s+/)[0];
+  const sel = document.getElementById('f-person');
+  const opt = [...sel.options].find(o => o.value === first.toLowerCase());
+  sel.value = opt ? opt.value : '';
+  if (!opt) document.getElementById('search').value = first;
+  setCat('all');
 }
 
 function toggleRow(head) { head.closest('article').classList.toggle('open'); }

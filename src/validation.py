@@ -1,6 +1,7 @@
 """Validation cote code des outputs Claude : filtre hallucinations, verifie schema."""
 
 import logging
+import re
 from typing import Any
 
 
@@ -13,6 +14,14 @@ MAX_TITLE_LEN = 200
 MAX_DESCRIPTION_LEN = 1500
 
 
+_CODE_NEAR = re.compile(r"(\b(?:code|digicode|mot de passe)\b[^.;:\n]{0,25}?)\b(?=[A-Z0-9]*\d)[A-Z0-9]{4,8}\b", re.I)
+
+
+def mask_access_codes(text: str) -> str:
+    """Masque un code d'acces cite juste apres le mot 'code' (filet de securite, en plus du prompt)."""
+    return _CODE_NEAR.sub(lambda m: m.group(1) + "[code masqué]", text or "")
+
+
 def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
     """Valide un item, retourne None s'il doit etre rejete."""
     if not isinstance(item, dict):
@@ -23,7 +32,7 @@ def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
     if not title:
         logger.warning("Item rejete : titre vide")
         return None
-    title = title[:MAX_TITLE_LEN]
+    title = mask_access_codes(title)[:MAX_TITLE_LEN]
 
     category = item.get("category", "").strip().lower()
     if category not in VALID_CATEGORIES:
@@ -54,12 +63,21 @@ def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
         logger.warning(f"Item '{title[:40]}' : aucune source valide, rejete (anti-hallucination)")
         return None
 
-    description = (item.get("description") or "").strip()[:MAX_DESCRIPTION_LEN]
-    action_needed = (item.get("action_needed") or "").strip()[:500]
+    description = mask_access_codes((item.get("description") or "").strip())[:MAX_DESCRIPTION_LEN]
+    action_needed = mask_access_codes((item.get("action_needed") or "").strip())[:500]
     logement = (item.get("logement") or "").strip()[:60]
     assignee = (item.get("assignee") or "").strip()[:100]
 
+    steps = []
+    for st in (item.get("steps") or [])[:6]:
+        if isinstance(st, dict) and str(st.get("action", "")).strip():
+            steps.append({
+                "owner": str(st.get("owner", "")).strip()[:40],
+                "text": mask_access_codes(str(st.get("action", "")).strip())[:400],
+            })
+
     return {
+        "ai_steps": steps,
         "title": title,
         "category": category,
         "urgency_score": urgency_score,
@@ -68,7 +86,7 @@ def validate_item(item: dict, known_source_ids: set[str]) -> dict | None:
         "logement": logement,
         "assignee": assignee,
         "source_ids": kept_sources,
-        "deadline": (item.get("deadline") or "").strip().replace(" 00h00", "")[:60],
+        "deadline": (item.get("deadline") or "").strip().replace(" 00h00", "").replace(" 23h59", "")[:60],
         "last_event_at": (item.get("last_event_at") or "").strip()[:40],
         "resolved": bool(item.get("resolved", False)),
     }
@@ -97,4 +115,12 @@ def validate_analysis(analysis_result: dict, known_source_ids: set[str]) -> dict
     if rejected:
         logger.info(f"Validation : {rejected}/{len(items_raw)} items rejetes")
 
-    return {"briefing": briefing, "items": kept}
+    headlines = []
+    for h in (analysis_result.get("headlines") or [])[:4]:
+        if isinstance(h, dict) and str(h.get("text", "")).strip():
+            headlines.append({
+                "keyword": mask_access_codes(str(h.get("keyword", "")).strip())[:40],
+                "text": mask_access_codes(str(h.get("text", "")).strip())[:200],
+            })
+
+    return {"briefing": mask_access_codes(briefing), "headlines": headlines, "items": kept}

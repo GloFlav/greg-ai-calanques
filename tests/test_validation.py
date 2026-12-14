@@ -97,3 +97,23 @@ def test_validate_analysis_filters_and_caps():
     result = validate_analysis(analysis, KNOWN_SOURCES)
     assert len(result["items"]) == 1
     assert result["briefing"] == "ok"
+
+
+def test_sous_taches_structurees_conservees_et_bornees():
+    from src.validation import validate_item
+    item = {
+        "title": "Volta", "category": "action_jour", "urgency_score": 60, "source_ids": ["a"],
+        "steps": [{"owner": "Thomas", "action": "Appelle Volta pour confirmer le titulaire."}] * 9 + [{"owner": "x"}],
+        "deadline": "15/12 00h00",
+    }
+    out = validate_item(item, {"a"})
+    assert len(out["ai_steps"]) == 6
+    assert out["ai_steps"][0] == {"owner": "Thomas", "text": "Appelle Volta pour confirmer le titulaire."}
+    assert out["deadline"] == "15/12"
+
+
+def test_code_d_acces_masque():
+    from src.validation import mask_access_codes
+    assert "1907B" not in mask_access_codes("Local : changer le code 1907B diffusé dans le groupe")
+    assert mask_access_codes("Devis n° 2026-1187 de 180 € HT") == "Devis n° 2026-1187 de 180 € HT"
+    assert mask_access_codes("Réservation R2734 le 13/12") == "Réservation R2734 le 13/12"

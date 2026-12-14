@@ -28,9 +28,9 @@ def _data_uri(filename: str, mime: str) -> str:
 
 
 CATEGORY_META = {
-    "urgent": {"label": "A traiter maintenant", "color": "urgent", "order": 0},
+    "urgent": {"label": "À traiter maintenant", "color": "urgent", "order": 0},
     "action_jour": {"label": "Actions du jour", "color": "action", "order": 1},
-    "suivi": {"label": "A suivre", "color": "suivi", "order": 2},
+    "suivi": {"label": "À suivre", "color": "suivi", "order": 2},
     "info": {"label": "Infos", "color": "info", "order": 3},
 }
 
@@ -100,6 +100,11 @@ def render_dashboard(
                 for sid in item.get("source_ids", [])
             ]
 
+    # Fenetre 48h : une tache est "recente" si au moins une de ses sources est dans la fenetre prioritaire.
+    for item in items:
+        srcs = [observations_index.get(sid) or {} for sid in item.get("source_ids", [])]
+        item["recent_sources"] = sum(1 for o in srcs if (o.get("meta") or {}).get("window") != "contexte")
+        item["in_window"] = item["recent_sources"] > 0 or not srcs
     # Donnees de demonstration (meteo, PMS, connecteurs) volontairement non affichees :
     # la page ne montre que ce qui vient de l'export.
     forecast = None
@@ -115,6 +120,13 @@ def render_dashboard(
     cross_check = analysis_result.get("cross_check_report") or {}
     html = template.render(
         briefing=analysis_result.get("briefing", ""),
+        headlines=analysis_result.get("headlines") or [],
+        window=analysis_result.get("window") or {},
+        conflict_hash=next((i.get("item_hash", "") for i in items if "code_cross_check" in (i.get("detected_by") or "")), ""),
+        suspect_hash=next((i.get("item_hash", "") for i in items if "suspect" in i.get("title", "").lower()), ""),
+        people=sorted({st.get("owner", "").strip() for i in items for st in i.get("steps", []) if st.get("owner", "").strip()}
+                      | {p.strip().split(" ")[0] for i in items for p in (i.get("assignee") or "").split("/") if p.strip()}),
+        in_window_count=sum(1 for i in items if i.get("in_window")),
         sections=sections,
         total_items=len(items),
         generated_at=_format_as_of(analysis_result.get("as_of")),

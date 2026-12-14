@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import base64
+import hashlib
+import json
 import anthropic
 
 
@@ -24,11 +26,34 @@ EXT_TO_MEDIA = {
 }
 
 
+_CACHE_PATH = Path(__file__).resolve().parent.parent / "output" / "vision_cache.json"
+
+
+def _cache_load() -> dict:
+    try:
+        return json.loads(_CACHE_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def describe_image(img_path: str | Path, context: str = "") -> str:
-    """Retourne une description structurée d'une image dans un contexte de conciergerie."""
+    """Description d'une image, mise en cache par empreinte du fichier (une photo deja lue n'est pas renvoyee a l'IA)."""
     img_path = Path(img_path)
     if not img_path.exists():
         return ""
+    digest = hashlib.sha256(img_path.read_bytes()).hexdigest()
+    cache = _cache_load()
+    if digest in cache:
+        return cache[digest]
+    text = _describe_image_uncached(img_path, context)
+    if text and not text.startswith("[VISION"):
+        cache[digest] = text
+        _CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+    return text
+
+
+def _describe_image_uncached(img_path: Path, context: str = "") -> str:
     media_type = EXT_TO_MEDIA.get(img_path.suffix.lower())
     if media_type is None:
         return f"[IMAGE FORMAT NON SUPPORTE: {img_path.suffix}]"

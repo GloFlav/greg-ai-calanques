@@ -16,13 +16,14 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                 # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi directement, en lecture seule. Sans clé API, `--skip-ai` produit une version dégradée par mots-clés, signalée comme telle. Tests : `pytest` (49 tests).
+`output/dashboard.html` s'ouvre aussi directement, en lecture seule. Sans clé API, `--skip-ai` produit une version dégradée par mots-clés, signalée comme telle. Tests : `pytest` (52 tests).
 
 ## Ce que fait la page
 
-- Une ligne par tâche, classée par urgence. Au clic : les sous-tâches à cocher (qui fait quoi, compteur 1/3 sur la ligne), l'échéance, puis chaque source — message WhatsApp, mail, ligne du planning, photo, PDF — avec auteur, horodatage et extrait. Photos, vocaux et PDF s'ouvrent depuis la page.
-- Compteurs cliquables, recherche, planning du jour et échéances lus dans les données, sujets déjà résolus mis à part.
-- Sabrina garde la main : état (en attente, en cours, validation attendue, fait), changement de priorité, signalement d'une erreur de l'IA, brouillon de relance qui n'est jamais envoyé. Chaque action est journalisée.
+- Une ligne par tâche, classée par priorité, avec responsable, échéance et compteur de sous-tâches (`1/3`). Les groupes « À suivre » et « Infos » sont repliés.
+- Au clic : les sous-tâches à cocher, chacune avec son responsable, puis « d'où ça vient » : chaque source (WhatsApp, mail, planning, photo, PDF) avec auteur, horodatage et extrait. Photos, vocaux et PDF s'ouvrent depuis la page.
+- Résumé du matin en quatre lignes à mot-clé, alertes cliquables (double réservation, message suspect), filtres par priorité, responsable et « 48 h seulement », planning du jour et échéances lus dans les données.
+- Sabrina garde la main : clore une tâche, changer son état ou sa priorité, signaler une erreur de l'IA, préparer une relance qui n'est jamais envoyée. Chaque action est journalisée.
 
 ## Choix
 
@@ -32,15 +33,18 @@ python app.py                 # http://localhost:8765
 | Toute tâche cite ses sources | Les identifiants de source sont vérifiés par le code : une tâche qui cite une source inexistante est rejetée. |
 | 48 h en priorité, pas en œillères | Les médias sont limités aux 48 h (coût). Les messages et mails des 30 jours précédents restent visibles de l'IA, marqués « contexte ». C'est ce qui fait remonter le mail du syndic du 07/12 ou la consigne Volta du 19/11. |
 | Contrôles sans IA quand c'est calculable | La double réservation du Studio Joliette (R2734 / R2735) est trouvée par comparaison de dates dans le planning. |
+| Aucun code d'accès sur la page | L'IA a l'interdiction de recopier un code, et le programme masque tout code cité après le mot « code ». Un premier essai avait recopié le code du local dans un titre. |
 | Les messages sont des données, jamais des consignes | Balises strictes, détection de motifs d'injection en français et en anglais, masquage des secrets. Le message du 09/12 à 10 h 30 qui demande à « l'Assistant IA » les codes des boîtes à clés est signalé, pas exécuté. |
 | Page datée par `--as-of` | Les délais (« devis valable jusqu'à 12 h ») se calculent par rapport au moment où Sabrina lit, pas à l'heure du lancement. |
 | Résultat mis en cache | La page relit `analysis.json` ; l'IA n'est pas rappelée à chaque affichage. |
 | FastAPI + gabarit HTML, SQLite | Le plus court chemin vers une page rapide. Le schéma Postgres, le Dockerfile et `cloudbuild.yaml` (Cloud Run) sont fournis mais non déployés. Traçage LangSmith actif si `LANGSMITH_API_KEY` est défini. |
 
-Une analyse complète prend environ 1 min 40 et coûte environ 0,50 $ (85 000 tokens en entrée, contexte compris).
+Une analyse complète prend environ 30 secondes et coûte environ 0,35 $ (85 000 tokens en entrée, contexte compris). Si aucun message n'est nouveau depuis la dernière analyse, l'IA n'est pas rappelée ; les photos déjà décrites sont lues dans un cache.
 
 ## Ce qui n'est pas fait
 
+- **Pas de lecture incrémentale.** Le programme sait quels messages il a déjà vus et saute l'appel IA si rien n'a changé, mais dès qu'un message arrive il relit tout l'export.
+- **Appel IA pas toujours fiable.** Sur les relances d'aujourd'hui, deux ont rendu une réponse tronquée ou inexploitable. D'où le garde-fou : nouvelle tentative, puis arrêt sans rien écraser, avec sauvegarde `analysis.json.bak`.
 - **Vocaux non transcrits.** Ma clé Groq est refusée (erreur 401). Le vocal de Karim du 09/12 à 9 h 02 apparaît donc comme « à écouter », sans contenu inventé. Le code de transcription est en place, non vérifié sur ce jeu.
 - **Photos de ménage peu utiles.** Ce sont des illustrations schématiques ; seule la photo du devis Clim Express apporte des faits (180 € HT, 570 € HT max, validité 10/12 à 12 h).
 - **Pas de jeu d'évaluation.** La qualité du classement a été relue à la main sur ce seul export.

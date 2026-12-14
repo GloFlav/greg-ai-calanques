@@ -189,20 +189,24 @@ def merge_booking_conflicts(items: list[dict], conflicts: list[BookingConflict])
     Sinon on insere l'item genere par le code.
     """
     for c in conflicts:
-        match = next(
-            (i for i in items
-             if i.get("detected_by") != "code_cross_check"
-             and c.logement.lower() in (i.get("title", "") + " " + i.get("logement", "")).lower()
-             and ("double" in i.get("title", "").lower() or "chevauch" in i.get("title", "").lower())),
-            None,
-        )
+        def _same_conflict(i: dict) -> bool:
+            if i.get("detected_by") == "code_cross_check":
+                return False
+            blob = " ".join([
+                i.get("title", ""), i.get("logement", ""), i.get("description", ""),
+                " ".join(st.get("text", "") for st in i.get("ai_steps", [])),
+            ]).lower()
+            if c.reservation_a.lower() in blob and c.reservation_b.lower() in blob:
+                return True
+            words = ("double", "chevauch", "conflit", "deux réservations", "deux reservations")
+            return c.logement.lower() in blob and any(w in i.get("title", "").lower() for w in words)
+
+        match = next((i for i in items if _same_conflict(i)), None)
         if match:
             match["detected_by"] = "llm+code_cross_check"
             match["category"] = "urgent"
             match["urgency_score"] = max(int(match.get("urgency_score", 0)), 90)
         else:
             items.insert(0, booking_conflicts_as_items([c])[0])
-    return [i for i in items if not (
-        i.get("detected_by") == "code_cross_check"
-        and any(j.get("detected_by") == "llm+code_cross_check" and j.get("logement") == i.get("logement") for j in items)
-    )]
+    confirmed = any(i.get("detected_by") == "llm+code_cross_check" for i in items)
+    return [i for i in items if not (i.get("detected_by") == "code_cross_check" and confirmed)]

@@ -56,6 +56,7 @@ def main():
         help="Date ISO (YYYY-MM-DD ou YYYY-MM-DDTHH:MM) : garde les observations >= cette date. "
              "Si absent, aucun filtre. Les CSV et PDF de reference sont toujours conserves.",
     )
+    parser.add_argument("--force", action="store_true", help="Relance l'IA meme si aucune observation n'est nouvelle.")
     parser.add_argument(
         "--context-days",
         type=int,
@@ -135,6 +136,7 @@ def main():
     observations = normalize_all(files, verbose=False)
     logger.info(f"{len(observations)} observations produites.")
 
+    window_info = {}
     # Etape 3b : fenetre prioritaire (48h) + contexte anterieur.
     # Se concentrer sur 48h ne veut pas dire ignorer le reste : les messages et mails plus
     # anciens restent visibles du LLM, marques "contexte", pour retrouver engagements,
@@ -151,6 +153,12 @@ def main():
         for o in context:
             o.meta["window"] = "contexte"
         observations = context + recent
+        window_info = {
+            "since": since_dt.isoformat(timespec="minutes"),
+            "recent": len(recent),
+            "context": len(context),
+            "context_days": args.context_days,
+        }
         logger.info(
             f"Fenetre >= {since_dt.isoformat()} : {len(recent)} observations prioritaires, "
             f"{len(context)} de contexte ({args.context_days} j), sur {before}"
@@ -158,13 +166,40 @@ def main():
 
     save_observations_json(observations, args.observations_out)
 
+    # Etape 3c : memoire de lecture. On sait quelles observations ont deja ete vues,
+    # et si rien n'a change depuis la derniere analyse on ne rappelle pas l'IA.
+    import hashlib
+    seen_path = Path(args.analysis_out).parent / "seen_observations.json"
+    def _fp(o):
+        return hashlib.sha256(f"{o.obs_id}|{o.timestamp}|{o.text}".encode("utf-8")).hexdigest()[:16]
+    current = {_fp(o): o.obs_id for o in observations}
+    try:
+        seen = set(json.loads(seen_path.read_text(encoding="utf-8")))
+    except Exception:
+        seen = set()
+    new_ids = [oid for fp, oid in current.items() if fp not in seen]
+    logger.info(f"Memoire de lecture : {len(new_ids)} observation(s) nouvelle(s), {len(current) - len(new_ids)} deja lue(s)")
+    previous = None
+    if Path(args.analysis_out).exists():
+        try:
+            previous = json.loads(Path(args.analysis_out).read_text(encoding="utf-8"))
+        except Exception:
+            previous = None
+    reuse = (
+        previous is not None and previous.get("items") and not new_ids
+        and previous.get("as_of") == (args.as_of or previous.get("as_of")) and not use_mock and not args.force
+    )
+
     # Etape 4 : analyse IA ou mock
     # Chaine de fallback : Anthropic SDK + Sonnet 5.5 (primaire)
     #                  -> LangChain + Haiku 5.5 (fallback moins cher / plus rapide)
     #                  -> mock dynamique a base de regles (ultime)
     from src.mock_analysis import build_mock_items
 
-    if use_mock:
+    if reuse:
+        logger.info("Rien de nouveau depuis la derniere analyse : resultat reutilise, aucun appel IA.")
+        analysis_result = previous
+    elif use_mock:
         logger.info("Mode MOCK DYNAMIQUE : regles keywords sur les observations reelles.")
         analysis_result = build_mock_items(observations, pivot=since_dt)
     else:
@@ -182,6 +217,14 @@ def main():
                 analysis_result["briefing"] = (
                     f"[FALLBACK MOCK suite 2 echecs IA] {analysis_result['briefing']}"
                 )
+
+    # Garde-fou : une analyse sans aucune tache ne remplace jamais la precedente.
+    if not analysis_result.get("items") and not use_mock:
+        logger.error("Analyse vide : rien n'est ecrit, l'analyse precedente est conservee.")
+        sys.exit(1)
+    if Path(args.analysis_out).exists() and not reuse:
+        import shutil
+        shutil.copyfile(args.analysis_out, str(args.analysis_out) + ".bak")
 
     # Etape 4b : cross-check code-side (double bookings, etc.)
     # Insertion systematique en tete : la detection code est deterministe, elle prime.
@@ -204,6 +247,9 @@ def main():
     except Exception as e:
         logger.warning(f"Cross-check code echoue : {e}")
 
+    analysis_result["new_observation_ids"] = new_ids if seen else []
+    seen_path.write_text(json.dumps(sorted(seen | set(current)), indent=0), encoding="utf-8")
+    analysis_result["window"] = window_info or analysis_result.get("window", {})
     analysis_result["as_of"] = args.as_of or datetime.now().isoformat(timespec="minutes")
     try:
         from src.cross_check import day_schedule

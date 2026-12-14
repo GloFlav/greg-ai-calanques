@@ -284,7 +284,8 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
         done_rows = conn.execute("SELECT item_hash, step_index FROM step_done").fetchall()
     done_set = {(r[0], r[1]) for r in done_rows}
     for item in items:
-        steps = split_steps(item.get("action_needed", ""))
+        # Sous-taches structurees par l'IA si presentes, sinon decoupage du texte libre.
+        steps = [dict(st) for st in item.get("ai_steps") or []] or split_steps(item.get("action_needed", ""))
         for idx, step in enumerate(steps):
             step["done"] = (item["item_hash"], idx) in done_set
         item["steps"] = steps

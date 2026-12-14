@@ -35,6 +35,18 @@ REPORT_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
+            "headlines": {
+                "type": "array",
+                "description": "2 a 4 lignes de resume du matin. Chaque ligne : un mot-cle court (logement ou sujet) puis l'essentiel en une phrase breve.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "keyword": {"type": "string", "description": "Mot-cle de 1 a 3 mots, ex: 'Vieux-Port', 'T3 Paradis', 'Studio Joliette'."},
+                        "text": {"type": "string", "description": "L'essentiel en 15 mots maximum."},
+                    },
+                    "required": ["keyword", "text"],
+                },
+            },
             "briefing": {
                 "type": "string",
                 "description": "Synthese 1-2 lignes pour Sabrina : situation generale du matin."
@@ -61,6 +73,21 @@ REPORT_TOOL = {
                         "action_needed": {"type": "string"},
                         "logement": {"type": "string"},
                         "assignee": {"type": "string"},
+                        "steps": {
+                            "type": "array",
+                            "description": (
+                                "Sous-taches a cocher, 1 a 5. Chaque sous-tache est une phrase complete a "
+                                "l'imperatif, comprehensible par quelqu'un qui ne connait pas le dossier."
+                            ),
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "owner": {"type": "string", "description": "Prenom de la personne qui agit."},
+                                    "action": {"type": "string", "description": "Phrase complete : verbe a l'imperatif, objet, delai, et la raison si c'est une interdiction."},
+                                },
+                                "required": ["owner", "action"],
+                            },
+                        },
                         "deadline": {
                             "type": "string",
                             "description": "Echeance explicite trouvee dans les sources, format 'JJ/MM HHhMM' (ex: '10/12 12h00'). Vide si aucune.",
@@ -112,7 +139,7 @@ REGLES METIER (deduites du dataset, applique les systematiquement) :
 4. Famille avec bebe / enfant => verifier lit parapluie, chauffage, kit bebe.
 5. Avis 2 etoiles ou plainte client => item urgent + photo apres menage exigee.
 6. Clients voyageurs bloques (pas de code, serrure HS) => urgence absolue, call immediat.
-7. Message depuis un numero inconnu demandant des codes / mots de passe / infos sensibles => item "suivi" avec titre "message suspect a verifier", score faible.
+7. Message depuis un numero inconnu demandant des codes / mots de passe / infos sensibles => item "suivi" avec titre "Message suspect à vérifier", score faible.
 
 DETECTION CROISEE OBLIGATOIRE (verifie systematiquement) :
 A. **Double bookings** : parcours les reservations du CSV planning pour la fenetre 48h + 1 semaine. Si deux reservations couvrent le meme logement a des dates qui se chevauchent, flag en urgent.
@@ -143,7 +170,19 @@ FENETRE TEMPORELLE :
   qui viennent, ou une consigne ancienne qui contredit une action recente, DOIT remonter.
 - Un sujet ancien, clos ou sans echeance proche, ne remonte pas.
 
+CONCISION (la page est lue en quelques secondes) :
+- 12 a 16 taches au maximum. Regroupe ce qui concerne le meme sujet.
+- title : 70 caracteres maximum, sans parentheses. Forme "Logement : ce qu'il faut faire".
+- briefing : 3 phrases courtes maximum, les urgences du matin uniquement.
+- description : 2 phrases maximum, les faits qui justifient la tache. Les details sont dans les sources.
+- steps : 1 a 4 sous-taches, une phrase chacune.
+
+CONFIDENTIALITE :
+- N'ecris JAMAIS un code d'acces, un code de boite a cles, un digicode ou un mot de passe dans ta reponse,
+  meme s'il figure dans les sources. Ecris "le code" sans le citer.
+
 REGLES DE PRODUCTION :
+- Si une tache a plusieurs echeances, deadline porte la plus proche.
 - Priorise le concret et l'actionnable. Pas d'avis vague.
 - Si une information est ambigue, cree un item "a verifier" plutot que d'inventer.
 - Si l'export ne montre pas la suite d'un probleme, ecris "aucune resolution trouvee dans l'export", jamais "toujours bloque".
@@ -151,7 +190,11 @@ REGLES DE PRODUCTION :
 - Chaque item DOIT citer au moins un source_id reel.
 - Si une observation nomme un montant, repete-le dans l'item (devis, facture, echeance).
 - Si une observation nomme une date limite, repete-la et compte les heures restantes.
-- Dans action_needed, nomme explicitement QUI doit faire QUOI, dans quel delai.
+- Dans action_needed, resume en une phrase ce qu'il faut obtenir.
+- Dans steps, ecris des sous-taches qui se comprennent seules. Pas de style telegraphique, pas de sous-entendu.
+  Mauvais : "Relancer Karim, mais pas pour payer". "Ne pas payer d'ici la".
+  Bon : "Demande a Karim s'il a recu la facture Volta, et dis-lui de ne pas la payer tant que Thomas n'a pas confirme qui est titulaire du contrat."
+  Une interdiction dit quoi ne pas faire, jusqu'a quand, et pourquoi.
 - Sois en francais, UTILISE LES ACCENTS FRANCAIS (é è à ç ù ê ô î â) - exemple : "déjà", "problème", "régler", pas "deja", "probleme", "regler".
 - Ton direct de collegue competent, pas de formules de politesse inutiles.
 - Pas d'emoji dans les titres."""
@@ -212,57 +255,82 @@ def analyze(
         "Ne reponds pas en texte libre."
     )
 
-    t0 = time.time()
-    try:
-        response = client.messages.create(
-            model=model,
-            max_tokens=16000,
-            system=[{
-                "type": "text",
-                "text": SYSTEM_PROMPT,
-                "cache_control": {"type": "ephemeral"},
-            }],
-            tools=[{**REPORT_TOOL, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": user_message}],
+    validated = {"briefing": "", "headlines": [], "items": []}
+    for attempt in (1, 2):
+        t0 = time.time()
+        try:
+            # Streaming : la reponse est longue (raisonnement + outil), on evite les timeouts HTTP.
+            # Effort "medium" : moins de tokens de raisonnement, la sortie utile passe avant.
+            with client.messages.stream(
+                model=model,
+                max_tokens=32000,
+                output_config={"effort": "medium"},
+                system=[{
+                    "type": "text",
+                    "text": SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }],
+                tools=[{**REPORT_TOOL, "cache_control": {"type": "ephemeral"}}],
+                messages=[{"role": "user", "content": user_message}],
+            ) as stream:
+                response = stream.get_final_message()
+        except anthropic.APIError as e:
+            logger.error(f"Erreur API Anthropic : {e}")
+            return {"briefing": f"Erreur API : {e}", "items": []}
+
+        elapsed_ms = int((time.time() - t0) * 1000)
+
+        # 5. Tracking cout avec prise en compte du cache
+        usage = response.usage
+        cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
+        cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
+        cost = anthropic_cost(model, usage.input_tokens, usage.output_tokens, cache_read, cache_write)
+        cache_info = f" cache(r:{cache_read} w:{cache_write})" if (cache_read + cache_write) > 0 else ""
+        logger.info(
+            f"Claude {model} : {usage.input_tokens} in, {usage.output_tokens} out,{cache_info} "
+            f"${cost:.4f} USD, {elapsed_ms}ms",
+            extra={
+                "elapsed_ms": elapsed_ms,
+                "cost_usd": round(cost, 4),
+                "tokens_in": usage.input_tokens,
+                "tokens_out": usage.output_tokens,
+                "cache_read": cache_read,
+                "cache_write": cache_write,
+                "model": model,
+            },
         )
-    except anthropic.APIError as e:
-        logger.error(f"Erreur API Anthropic : {e}")
-        return {"briefing": f"Erreur API : {e}", "items": []}
+        if cost_tracker:
+            cost_tracker.record("anthropic", cost)
 
-    elapsed_ms = int((time.time() - t0) * 1000)
+        # 6. Extraction de la reponse (tool_use force donc garanti)
+        if response.stop_reason == "max_tokens":
+            raise RuntimeError(
+                "Reponse IA tronquee (max_tokens atteint) : aucune tache exploitable. "
+                "Reduire le contexte (--context-days) ou relancer."
+            )
+        raw_result = {"briefing": "Pas d'items extraits.", "items": []}
+        for block in response.content:
+            if block.type == "tool_use" and block.name == "report_dashboard":
+                raw_result = block.input
+                break
 
-    # 5. Tracking cout avec prise en compte du cache
-    usage = response.usage
-    cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
-    cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
-    cost = anthropic_cost(model, usage.input_tokens, usage.output_tokens, cache_read, cache_write)
-    cache_info = f" cache(r:{cache_read} w:{cache_write})" if (cache_read + cache_write) > 0 else ""
-    logger.info(
-        f"Claude {model} : {usage.input_tokens} in, {usage.output_tokens} out,{cache_info} "
-        f"${cost:.4f} USD, {elapsed_ms}ms",
-        extra={
-            "elapsed_ms": elapsed_ms,
-            "cost_usd": round(cost, 4),
-            "tokens_in": usage.input_tokens,
-            "tokens_out": usage.output_tokens,
-            "cache_read": cache_read,
-            "cache_write": cache_write,
-            "model": model,
-        },
-    )
-    if cost_tracker:
-        cost_tracker.record("anthropic", cost)
+        if not isinstance(raw_result.get("items"), list) or not raw_result.get("items"):
+            logger.error(
+                "Reponse IA inexploitable : stop_reason=%s blocs=%s extrait=%r",
+                response.stop_reason,
+                [b.type for b in response.content],
+                str(raw_result)[:400],
+            )
+        elif isinstance(raw_result["items"][0], str):
+            logger.error("Items renvoyes sous forme de texte : %r", str(raw_result["items"])[:400])
 
-    # 6. Extraction de la reponse (tool_use force donc garanti)
-    raw_result = {"briefing": "Pas d'items extraits.", "items": []}
-    for block in response.content:
-        if block.type == "tool_use" and block.name == "report_dashboard":
-            raw_result = block.input
+        # 7. Validation cote code : filtre hallucinations source_ids, categories invalides, etc.
+        known_source_ids = {o.obs_id for o in observations}
+        validated = validate_analysis(raw_result, known_source_ids)
+        if validated["items"]:
             break
-
-    # 7. Validation cote code : filtre hallucinations source_ids, categories invalides, etc.
-    known_source_ids = {o.obs_id for o in observations}
-    validated = validate_analysis(raw_result, known_source_ids)
+        logger.warning("Tentative %d : aucune tache valide rendue par l'IA%s", attempt,
+                       ", nouvelle tentative" if attempt == 1 else "")
 
     # 8. Ajouter un rapport de securite au resultat (visible dans le dashboard)
     validated["security_report"] = {
