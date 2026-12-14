@@ -456,6 +456,30 @@ function focusItem(...words) {
   revealTask(best);
 }
 
+// Coche ou decoche une sous-tache. Les cases d'une meme sous-tache (liste et bloc "A vous de faire") restent synchronisees.
+async function toggleStep(box, index, hashArg) {
+  const hash = hashArg || box.closest('article')?.dataset.itemHash;
+  if (!hash) { box.checked = !box.checked; showToast('Ouvrez la page via le serveur pour cocher.', 'warn'); return; }
+  try {
+    const r = await fetch(`/api/items/${hash}/steps/${index}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ done: box.checked }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    document.querySelectorAll(`input[data-step="${hash}-${index}"]`).forEach(i => { i.checked = box.checked; });
+    const article = document.querySelector(`.section-block article[data-item-hash="${hash}"]`);
+    if (article) {
+      const all = article.querySelectorAll('.checks input');
+      const counter = article.querySelector('.step-count');
+      if (counter) counter.textContent = `${[...all].filter(i => i.checked).length}/${all.length}`;
+    }
+    const mine = document.querySelectorAll('#my-actions li');
+    mine.forEach(li => li.classList.toggle('mine-done', li.querySelector('input').checked));
+    const left = [...mine].filter(li => !li.querySelector('input').checked).length;
+    const n = document.getElementById('my-count'); if (n) n.textContent = left;
+  } catch (e) { box.checked = !box.checked; showToast(`Non enregistré : ${e.message}`, 'error'); }
+}
+
 function filterText(text) {
   switchTab(null, 'dashboard');
   document.getElementById('f-person').value = '';

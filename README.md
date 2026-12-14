@@ -20,6 +20,7 @@ python app.py                            # http://localhost:8765
 
 ## Ce que fait la page
 
+- **À vous de faire** : en tête de page, les actions qui reviennent à Sabrina elle-même, de la plus urgente à la moins urgente, cochables sur place, avec les personnes qui attendent sa réponse.
 - **Point du matin** : quatre lignes à mot-clé, alertes cliquables, puis une ligne par tâche classée par priorité, avec responsable, échéance et compteur de sous-tâches.
 - **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources, chacune sous sa forme (bulle de message, mail avec objet et pièce jointe, lignes du planning concernées, photo, PDF, vocal écoutable) avec auteur et horodatage.
 - **Filtres** : priorité, responsable, recherche et période (tout, 48 dernières heures, intervalle de dates), sur la liste comme sur le Kanban. Planning du jour, échéances et « À relancer » dans la colonne de droite.

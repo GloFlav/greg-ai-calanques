@@ -119,6 +119,12 @@
   .sel { font-size:12px; border:1px solid #E3E7ED; border-radius:6px; padding:5px 8px; background:white; color:#1F2733; }
   .sel:focus { outline:none; border-color:#1E6FB8; }
   .period-range.on { display:inline-flex; }
+  .mine { display:flex; gap:8px; align-items:flex-start; padding:6px 0; border-bottom:1px solid #F0F2F5; }
+  .mine:last-child { border-bottom:0; }
+  .mine-bar { width:3px; align-self:stretch; border-radius:2px; flex-shrink:0; }
+  .mine-more { display:none; }
+  #my-actions.all .mine-more { display:flex; }
+  .mine-done { opacity:.45; text-decoration:line-through; }
   .chev { transition: transform .15s; font-size:18px; line-height:1; }
   article.open .chev { transform: rotate(90deg); }
   article.open .row-body { display:block; }
@@ -267,6 +273,36 @@
     {% else %}{% set ns.info = ns.info + 1 %}{% endif %}
   {% endfor %}{% endfor %}
 
+  {% if my_actions or waiting_me %}
+  <section id="my-actions" class="bg-white border-2 border-greg-600 rounded-lg mb-3">
+    <div class="flex items-center gap-2 px-4 pt-3 pb-1">
+      <h3 class="text-sm font-bold text-ink-900">À vous de faire</h3>
+      <span id="my-count" class="text-xs font-bold text-white bg-greg-600 rounded-full px-2 py-0.5">{{ my_actions|length }}</span>
+      <span class="text-xs text-ink-500">vos actions, de la plus urgente à la moins urgente</span>
+      {% if my_actions|length > 5 %}<button class="btn-quiet ml-auto" onclick="document.getElementById('my-actions').classList.toggle('all')">Tout voir / réduire</button>{% endif %}
+    </div>
+    {% for r in waiting_me %}
+    <div class="mx-4 my-1 text-xs bg-action-50 border border-action-100 rounded px-3 py-1.5 flex items-center gap-2">
+      <span class="font-bold text-action-700">{{ r.by.split(' ')[0] }} attend votre réponse</span>
+      <span class="text-ink-800 truncate flex-1">« {{ r.text|truncate(110) }} »</span>
+      {% if r.task_hash %}<button class="btn-quiet shrink-0" onclick="focusHash('{{ r.task_hash }}')">Voir la tâche</button>{% endif %}
+    </div>
+    {% endfor %}
+    <ul class="px-4 pb-2">
+      {% for a in my_actions %}
+      <li class="mine {% if loop.index > 5 %}mine-more{% endif %}">
+        <input type="checkbox" data-step="{{ a.hash }}-{{ a.index }}" class="mt-1" onchange="toggleStep(this, {{ a.index }}, '{{ a.hash }}')" aria-label="Marquer fait" />
+        <span class="mine-bar bg-{{ {'urgent':'urgent','action_jour':'action','suivi':'suivi'}.get(a.category, 'info') }}-500"></span>
+        <div class="flex-1 min-w-0">
+          <div class="text-[13px] text-ink-900 leading-snug">{{ a.text }}</div>
+          <button class="text-[11px] text-ink-500 hover:underline text-left" onclick="focusHash('{{ a.hash }}')">{{ a.task }}{% if a.deadline %} <span class="font-semibold text-urgent-700">&middot; échéance {{ a.deadline }}</span>{% endif %}</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <div class="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
     <button onclick="setCat('all', this)" class="tile active" data-cat="all"><span class="tile-n text-ink-900">{{ total_items }}</span><span class="tile-l">Toutes les tâches</span></button>
     <button onclick="setCat('urgent', this)" class="tile" data-cat="urgent"><span class="tile-n text-urgent-700">{{ ns.urgent }}</span><span class="tile-l">À traiter maintenant</span></button>
@@ -360,7 +396,7 @@
           <ul class="checks mb-2">
             {% for step in item.steps %}
             <li class="flex items-start gap-2">
-              <input type="checkbox" id="st-{{ item.item_hash }}-{{ loop.index0 }}" class="mt-1 accent-[#0F7B6C]" {% if step.done %}checked{% endif %} onchange="toggleStep(this, {{ loop.index0 }})" />
+              <input type="checkbox" id="st-{{ item.item_hash }}-{{ loop.index0 }}" data-step="{{ item.item_hash }}-{{ loop.index0 }}" class="mt-1 accent-[#0F7B6C]" {% if step.done %}checked{% endif %} onchange="toggleStep(this, {{ loop.index0 }})" />
               {% if step.owner %}<button type="button" class="owner" onclick="filterPerson('{{ step.owner|e }}')" title="Voir les tâches de {{ step.owner }}">{{ step.owner }}</button>{% else %}<span class="owner owner-none" title="Aucun responsable désigné dans les sources">À attribuer</span>{% endif %}
               <label for="st-{{ item.item_hash }}-{{ loop.index0 }}" class="step-text cursor-pointer flex-1">{{ step.text }}</label>
             </li>

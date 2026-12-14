@@ -256,7 +256,23 @@ def render_dashboard(
         c["when"] = _format_short(c["ts"])
     code_hash = next((i.get("item_hash", "") for i in items if "code" in i.get("title", "").lower() and "inconnu" not in i.get("title", "").lower()), "")
 
+    # Ce que la personne connectee doit faire elle-meme, du plus urgent au moins urgent.
+    me = "Sabrina"
+    my_actions = []
+    for i in sorted(items, key=lambda x: x.get("urgency_score", 0), reverse=True):
+        if i.get("state") == "done":
+            continue
+        for idx, st in enumerate(i.get("steps", [])):
+            if st.get("owner", "").strip() == me and not st.get("done"):
+                my_actions.append({"hash": i.get("item_hash", ""), "index": idx, "text": st["text"],
+                                   "task": i.get("title", ""), "category": i.get("category"),
+                                   "deadline": i.get("deadline", "")})
+    waiting_me = [r for r in pending if r["to"].startswith(me)]
+
     context = dict(
+        me=me,
+        my_actions=my_actions,
+        waiting_me=waiting_me,
         exposed_codes=codes,
         suspect_steps=next((len([st for st in i.get("steps", []) if not st.get("done")]) for i in items if "inconnu" in i.get("title", "").lower() or "suspect" in i.get("title", "").lower()), 0),
         code_hash=code_hash,
