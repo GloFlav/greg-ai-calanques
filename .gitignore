@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+output/
+test_data/*.zip
+test_data/extracted/
+test_data/vrai_export/
+.DS_Store
+.vscode/
+.idea/
+.git_backup/
+GUIDE_JOUR_J.md

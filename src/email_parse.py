@@ -1,0 +1,98 @@
+"""Parse des mails EML et MBOX en structure exploitable."""
+
+from pathlib import Path
+from email import policy
+from email.parser import BytesParser
+from email.message import Message
+from email.utils import parsedate_to_datetime
+import mailbox
+
+
+def _extract_message(msg) -> dict:
+    """Extrait un dict exploitable depuis un objet email.Message."""
+    body_text = ""
+    if msg.is_multipart():
+        for part in msg.walk():
+            ctype = part.get_content_type()
+            if ctype == "text/plain":
+                try:
+                    body_text += part.get_content() + "\n"
+                except Exception:
+                    try:
+                        payload = part.get_payload(decode=True)
+                        if payload:
+                            body_text += payload.decode("utf-8", errors="ignore") + "\n"
+                    except Exception:
+                        pass
+        if not body_text:
+            for part in msg.walk():
+                if part.get_content_type() == "text/html":
+                    try:
+                        body_text += part.get_content() + "\n"
+                    except Exception:
+                        pass
+    else:
+        try:
+            body_text = msg.get_content()
+        except Exception:
+            try:
+                payload = msg.get_payload(decode=True)
+                body_text = payload.decode("utf-8", errors="ignore") if payload else ""
+            except Exception:
+                body_text = ""
+
+    ts_raw = msg.get("Date", "")
+    try:
+        dt = parsedate_to_datetime(ts_raw) if ts_raw else None
+    except Exception:
+        dt = None
+
+    return {
+        "from": str(msg.get("From", "")),
+        "to": str(msg.get("To", "")),
+        "subject": str(msg.get("Subject", "")),
+        "timestamp_raw": ts_raw,
+        "timestamp": dt.isoformat() if dt else None,
+        "body": (body_text or "").strip()[:4000],
+    }
+
+
+def parse_eml(eml_path: str | Path) -> dict | None:
+    eml_path = Path(eml_path)
+    if not eml_path.exists():
+        return None
+    try:
+        with open(eml_path, "rb") as f:
+            msg = BytesParser(policy=policy.default).parse(f)
+    except Exception:
+        return None
+    result = _extract_message(msg)
+    result["source_file"] = str(eml_path)
+    return result
+
+
+def parse_mbox(mbox_path: str | Path) -> list[dict]:
+    """Parse un fichier .mbox et retourne la liste de tous les messages."""
+    mbox_path = Path(mbox_path)
+    if not mbox_path.exists():
+        return []
+    results: list[dict] = []
+    try:
+        box = mailbox.mbox(str(mbox_path))
+    except Exception:
+        return []
+    try:
+        for i, msg in enumerate(box):
+            try:
+                data = _extract_message(msg)
+                data["source_file"] = f"{mbox_path.name}#msg{i}"
+                data["mbox_index"] = i
+                results.append(data)
+            except Exception:
+                continue
+    finally:
+        try:
+            box.close()
+        except Exception:
+            pass
+    return results

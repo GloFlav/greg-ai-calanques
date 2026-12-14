@@ -1,0 +1,183 @@
+"""Pipeline CLI complet : zip -> observations -> analyse IA -> dashboard HTML.
+
+Usage :
+    python main.py <chemin/export.zip> [--output output/dashboard.html]
+    python main.py --input-dir chemin/deja/dezippe
+
+Fallback automatique : si ANTHROPIC_API_KEY absente, bascule vers mode mock
+(preview_dashboard.py) au lieu de crasher.
+
+Variables d'environnement (chargees depuis .env si present) :
+    ANTHROPIC_API_KEY   (requise pour analyse IA, sinon mode mock)
+    GROQ_API_KEY        (requise pour transcription audio, sinon audio skippes)
+"""
+
+from pathlib import Path
+from datetime import datetime, timedelta
+import argparse
+import json
+import os
+import sys
+import logging
+from dataclasses import asdict
+
+from dotenv import load_dotenv
+
+from src.ingestion import (
+    extract_zip,
+    extract_nested_zips,
+    list_files,
+    summarize_inventory,
+    filter_files_by_filename_date,
+)
+from src.normalization import normalize_all, save_observations_json, filter_recent
+from src.render import render_dashboard
+from src.db import init_db, enrich_items_with_status
+from src.logging_setup import setup_logging
+from src.cost import CostTracker
+
+
+def main():
+    load_dotenv()
+    logger = setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
+
+    parser = argparse.ArgumentParser(description="Greg AI - Dashboard matinal conciergerie")
+    parser.add_argument("zip_path", nargs="?", help="Chemin vers le zip Calanques & Co")
+    parser.add_argument("--input-dir", help="Dossier deja dezippe (saute l'extraction)")
+    parser.add_argument("--output", default="output/dashboard.html", help="Chemin HTML de sortie")
+    parser.add_argument("--observations-out", default="output/observations.json")
+    parser.add_argument("--analysis-out", default="output/analysis.json")
+    parser.add_argument("--extract-to", default="test_data/extracted")
+    parser.add_argument("--skip-ai", action="store_true", help="Saute l'appel IA (debug ingestion)")
+    parser.add_argument("--force-mock", action="store_true", help="Force le mode mock meme avec cle API")
+    parser.add_argument(
+        "--since",
+        default=None,
+        help="Date ISO (YYYY-MM-DD ou YYYY-MM-DDTHH:MM) : garde les observations >= cette date. "
+             "Si absent, aucun filtre. Les CSV et PDF de reference sont toujours conserves.",
+    )
+    parser.add_argument(
+        "--window-hours",
+        type=int,
+        default=None,
+        help="Fenetre glissante en heures, calculee a partir de now(). Prime sur --since.",
+    )
+    args = parser.parse_args()
+
+    if not args.zip_path and not args.input_dir:
+        parser.error("Fournir un zip_path ou --input-dir")
+
+    # Decision mode IA vs mock
+    has_anthropic = bool(os.getenv("ANTHROPIC_API_KEY"))
+    use_mock = args.force_mock or args.skip_ai or not has_anthropic
+
+    if not has_anthropic and not args.skip_ai:
+        logger.warning(
+            "ANTHROPIC_API_KEY non definie : fallback sur mode mock (preview_dashboard). "
+            "Pour analyser pour de vrai : ajouter la cle dans .env"
+        )
+
+    cost_tracker = CostTracker()
+
+    # Etape 1 : source
+    if args.input_dir:
+        source_dir = Path(args.input_dir)
+        logger.info(f"Source : dossier existant {source_dir}")
+    else:
+        logger.info(f"Extraction zip : {args.zip_path} -> {args.extract_to}")
+        source_dir = extract_zip(args.zip_path, args.extract_to)
+
+    # Etape 1b : extraire recursivement les zips imbriques (WhatsApp sous-chats)
+    nested = extract_nested_zips(source_dir)
+    if nested > 0:
+        logger.info(f"{nested} zip(s) imbrique(s) extrait(s)")
+
+    # Etape 2 : listing
+    files = list_files(source_dir)
+    inventory = summarize_inventory(files)
+    logger.info(f"Inventaire : {inventory['total_files']} fichiers, {inventory['total_mb']} Mo")
+    for kind, count in sorted(inventory["by_kind"].items(), key=lambda kv: -kv[1]):
+        logger.info(f"  {kind:>8} : {count}")
+
+    # Etape 2b : fenetre temporelle (48h par defaut)
+    since_dt = None
+    if args.window_hours is not None:
+        since_dt = datetime.now() - timedelta(hours=args.window_hours)
+    elif args.since:
+        try:
+            since_dt = datetime.fromisoformat(args.since)
+        except Exception:
+            logger.warning(f"--since invalide ({args.since}), ignore.")
+
+    # Etape 2c : PRE-filtre fichiers dont le nom contient une date trop ancienne
+    # (crucial pour ne pas transcrire/vision tous les fichiers si on veut juste 48h)
+    if since_dt is not None:
+        before_files = len(files)
+        files = filter_files_by_filename_date(files, since=since_dt)
+        logger.info(
+            f"Pre-filtre par nom de fichier >= {since_dt.date()} : "
+            f"{len(files)} / {before_files} fichiers conserves"
+        )
+
+    # Etape 3 : normalisation
+    logger.info("Normalisation en observations...")
+    observations = normalize_all(files, verbose=False)
+    logger.info(f"{len(observations)} observations produites.")
+
+    # Etape 3b : filtre fenetre temporelle appliquee aux timestamps extraits
+    if since_dt is not None:
+        before = len(observations)
+        observations = filter_recent(observations, since=since_dt)
+        logger.info(
+            f"Filtre timestamp >= {since_dt.isoformat()} : "
+            f"{len(observations)} / {before} observations conservees"
+        )
+
+    save_observations_json(observations, args.observations_out)
+
+    # Etape 4 : analyse IA ou mock
+    from src.mock_analysis import build_mock_items
+
+    if use_mock:
+        logger.info("Mode MOCK DYNAMIQUE : regles keywords sur les observations reelles.")
+        analysis_result = build_mock_items(observations, pivot=since_dt)
+    else:
+        from src.analysis import analyze
+        logger.info("Analyse IA via Claude Sonnet 5.5...")
+        try:
+            analysis_result = analyze(observations, cost_tracker=cost_tracker)
+        except Exception as e:
+            logger.error(f"Erreur appel IA, fallback sur mock dynamique : {e}")
+            analysis_result = build_mock_items(observations, pivot=since_dt)
+            analysis_result["briefing"] = f"[FALLBACK MOCK suite erreur IA] {analysis_result['briefing']}"
+
+    Path(args.analysis_out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.analysis_out).write_text(
+        json.dumps(analysis_result, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+    # Etape 5 : enrichissement avec statut DB (fait/en cours)
+    init_db()
+    items = enrich_items_with_status(analysis_result.get("items", []))
+    analysis_result["items"] = items
+
+    # Etape 6 : rendu
+    observations_index = {o.obs_id: asdict(o) for o in observations}
+    output_path = render_dashboard(
+        analysis_result=analysis_result,
+        observations_index=observations_index,
+        output_path=args.output,
+    )
+    logger.info(f"Dashboard genere : {output_path}")
+
+    # Etape 7 : cout
+    cost_summary = cost_tracker.summary()
+    if cost_summary["calls"] > 0:
+        logger.info(f"Cout total : ${cost_summary['total_usd']:.4f} USD "
+                    f"(~{cost_summary['total_mga_approx']} MGA) sur {cost_summary['calls']} appels")
+
+    print(f"\nOuvre {output_path} dans ton navigateur, ou lance 'python app.py' pour le mode interactif.")
+
+
+if __name__ == "__main__":
+    main()

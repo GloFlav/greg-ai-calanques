@@ -1,0 +1,12 @@
+[08/12/2026, 18:23:14] Sophie Menage: Fini le logement Vieux Port. RAS sauf plinthe decollee salon, j'ai signale.
+[08/12/2026, 18:45:02] Sabrina: OK merci Sophie. Je mets Karim dessus demain matin.
+[09/12/2026, 07:15:30] Karim Maintenance: Je passe au Vieux Port vers 9h pour la plinthe.
+[09/12/2026, 09:48:12] Client Riviera 3: Bonjour, douche froide depuis ce matin, pas d'eau chaude. Vol demain 14h, besoin de solution rapide SVP.
+[09/12/2026, 10:02:45] Sabrina: On arrive dans l'heure, desolee pour la gene.
+[09/12/2026, 10:15:03] Karim Maintenance: Je bascule sur Riviera 3, chaudiere a verifier. Vieux Port fini.
+[09/12/2026, 12:30:21] Karim Maintenance: Chaudiere Riviera 3 HS, piece commandee, livraison demain 10h. J'ai propose chauffage d'appoint en attendant.
+[09/12/2026, 14:05:18] Client Riviera 3: Merci pour la rapidite, chauffage d'appoint OK.
+[09/12/2026, 16:22:44] Sophie Menage: Check-out Panier 2 fait, cles deposees chez vous Sabrina.
+[09/12/2026, 17:41:09] Client Calanques 7: Serrure bloquee en sortant ce matin, j'ai du laisser la porte ouverte 10 min le temps que le voisin m'aide. A regarder SVP.
+[09/12/2026, 18:12:33] Sabrina: Note bien Calanques 7 demain pour serrure, Karim merci de prevoir.
+[09/12/2026, 20:04:51] Reservation auto: NOUVELLE RESERVATION Panier 2 - Arrivee 10/12 16h00 - 3 nuits - 2 personnes - Nom Durand.

@@ -1,0 +1,8 @@
+logement,arrivee,depart,nom_client,nb_personnes,statut_paiement,notes
+Vieux Port,2026-12-10 16:00,2026-12-13 11:00,Dupont,2,paye,arrivee tardive confirmee 22h
+Riviera 3,2026-12-11 15:00,2026-12-14 10:00,Martinez,4,paye,groupe famille enfants
+Panier 2,2026-12-10 16:00,2026-12-13 10:00,Durand,2,paye,premier sejour
+Calanques 7,2026-12-10 14:00,2026-12-12 11:00,Rossi,2,en attente,relance 08/12 sans reponse
+Calanques 1,2026-12-12 15:00,2026-12-15 10:00,Weber,3,paye,
+Vieux Port,2026-12-14 15:00,2026-12-17 10:00,Blanc,2,paye,
+Panier 5,2026-12-10 17:00,2026-12-12 10:00,Zhang,2,paye,arrivee avion CDG 15h
