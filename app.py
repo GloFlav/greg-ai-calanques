@@ -1,0 +1,297 @@
+"""Serveur FastAPI pour mode interactif : auth, DB, actions (done, draft mail).
+
+Usage :
+    uvicorn app:app --reload --port 8765
+    # ou
+    python app.py
+
+Env :
+    DASHBOARD_PASSWORD      Active l'auth si defini.
+    ANTHROPIC_API_KEY       Pour generer les drafts de mail.
+    GREG_INPUT_DIR          Dossier source (defaut : test_data/sample).
+"""
+
+import os
+import json
+import logging
+from pathlib import Path
+from dataclasses import asdict
+from typing import Any
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request, Response, Form, HTTPException, Depends, status
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+load_dotenv()
+
+from src.logging_setup import setup_logging
+from src.ingestion import list_files
+from src.normalization import normalize_all
+from src.render import render_dashboard
+from src.db import init_db, enrich_items_with_status, mark_done, reopen, log_action, item_hash
+from src.mail_draft import generate_draft
+from src.auth import is_auth_enabled, verify_password, create_session, verify_session
+from src.rate_limit import default_limiter, write_limiter, webhook_limiter
+from src.csrf import new_token as new_csrf_token, verify as verify_csrf, CSRF_COOKIE_NAME
+from src.whatsapp_webhook import (
+    verify_challenge, verify_signature, parse_meta_payload, persist_messages,
+)
+
+
+logger = setup_logging(level=os.getenv("LOG_LEVEL", "INFO"))
+
+app = FastAPI(title="Greg AI", version="0.1.0")
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+INPUT_DIR = Path(os.getenv("GREG_INPUT_DIR", PROJECT_ROOT / "test_data" / "sample"))
+OUTPUT_DIR = PROJECT_ROOT / "output"
+OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+init_db()
+
+
+def _load_cached_analysis() -> dict:
+    """Charge analysis.json s'il existe (genere par main.py), sinon mock."""
+    analysis_path = OUTPUT_DIR / "analysis.json"
+    if analysis_path.exists():
+        try:
+            return json.loads(analysis_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            logger.error(f"Impossible de lire analysis.json : {e}")
+    return {"briefing": "Aucune analyse chargee. Lance : python main.py --input-dir <dir>", "items": []}
+
+
+def _load_observations_index() -> dict[str, dict]:
+    obs_path = OUTPUT_DIR / "observations.json"
+    if obs_path.exists():
+        try:
+            data = json.loads(obs_path.read_text(encoding="utf-8"))
+            return {o["obs_id"]: o for o in data}
+        except Exception:
+            pass
+    # Fallback : re-normalise depuis INPUT_DIR
+    try:
+        files = list_files(INPUT_DIR)
+        observations = normalize_all(files, verbose=False)
+        return {o.obs_id: asdict(o) for o in observations}
+    except Exception as e:
+        logger.error(f"Impossible de charger les observations : {e}")
+        return {}
+
+
+# ============ ROUTES AUTH ============
+
+
+LOGIN_PAGE = """<!DOCTYPE html>
+<html lang="fr"><head><meta charset="UTF-8"><title>Greg AI - Connexion</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>body{font-family:'Inter',sans-serif}</style>
+</head><body class="bg-slate-50 min-h-screen flex items-center justify-center">
+<div class="bg-white rounded-xl shadow-lg p-8 w-full max-w-md border border-slate-200">
+  <div class="flex items-center gap-3 mb-6">
+    <svg width="40" height="44" viewBox="0 0 48 52"><polygon points="24,2 44,13 44,37 24,48 4,37 4,13" fill="none" stroke="#4d4084" stroke-width="1.5"/><polygon points="24,2 44,13 24,25" fill="#ff5100"/><polygon points="44,13 44,37 24,25" fill="#f44c7f"/><polygon points="44,37 24,48 24,25" fill="#4d4084"/><polygon points="24,48 4,37 24,25" fill="#10cfc9"/><polygon points="4,37 4,13 24,25" fill="#93d500"/><polygon points="4,13 24,2 24,25" fill="#4d4084" fill-opacity="0.7"/></svg>
+    <div><h1 class="text-xl font-bold text-[#4d4084]">Greg AI</h1><p class="text-xs text-slate-500">Dashboard conciergerie</p></div>
+  </div>
+  {error}
+  <form method="POST" action="/login" class="space-y-4">
+    <div>
+      <label class="block text-sm font-medium text-slate-700 mb-1">Mot de passe</label>
+      <input type="password" name="password" required autofocus class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:border-[#4d4084] focus:ring-1 focus:ring-[#4d4084]">
+    </div>
+    <button type="submit" class="w-full bg-[#4d4084] text-white font-semibold py-2.5 rounded-lg hover:bg-[#3d335f] transition-colors">Se connecter</button>
+  </form>
+</div></body></html>"""
+
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(error: str = ""):
+    error_html = f'<div class="bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2 rounded-md mb-4">{error}</div>' if error else ""
+    return HTMLResponse(LOGIN_PAGE.format(error=error_html))
+
+
+@app.post("/login")
+async def login_submit(request: Request, password: str = Form(...)):
+    default_limiter.check(request)
+    if not is_auth_enabled():
+        return RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
+    if not verify_password(password):
+        log_action("login_failed", None, {"ip": "n/a"}, actor="anonymous")
+        return RedirectResponse("/login?error=Mot+de+passe+incorrect", status_code=status.HTTP_303_SEE_OTHER)
+    token = create_session()
+    csrf = new_csrf_token()
+    log_action("login_ok", None, None, actor="sabrina")
+    resp = RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
+    resp.set_cookie("greg_session", token, httponly=True, samesite="lax", max_age=8 * 3600)
+    resp.set_cookie(CSRF_COOKIE_NAME, csrf, httponly=False, samesite="lax", max_age=8 * 3600)
+    return resp
+
+
+@app.post("/logout")
+async def logout():
+    resp = RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
+    resp.delete_cookie("greg_session")
+    return resp
+
+
+def _require_session(request: Request):
+    if not is_auth_enabled():
+        return True
+    token = request.cookies.get("greg_session")
+    if not verify_session(token):
+        raise HTTPException(status_code=401, detail="unauthorized")
+    return True
+
+
+# ============ DASHBOARD ============
+
+
+@app.get("/", response_class=HTMLResponse)
+async def dashboard(request: Request):
+    if is_auth_enabled():
+        token = request.cookies.get("greg_session")
+        if not verify_session(token):
+            return RedirectResponse("/login")
+
+    analysis = _load_cached_analysis()
+    obs_index = _load_observations_index()
+    items = enrich_items_with_status(analysis.get("items", []))
+    analysis_with_status = {**analysis, "items": items}
+
+    html_path = OUTPUT_DIR / "dashboard.html"
+    render_dashboard(
+        analysis_result=analysis_with_status,
+        observations_index=obs_index,
+        output_path=html_path,
+        template_dir=PROJECT_ROOT / "templates",
+    )
+    return HTMLResponse(html_path.read_text(encoding="utf-8"))
+
+
+# ============ ACTIONS ============
+
+
+@app.post("/api/items/{item_hash_val}/done")
+async def api_mark_done(item_hash_val: str, request: Request, _=Depends(_require_session)):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    title = str(body.get("title", "")).strip()[:200]
+    category = str(body.get("category", "")).strip().lower()
+    note = body.get("note")
+    if not title or not category:
+        raise HTTPException(status_code=400, detail="title et category requis")
+    expected_hash = item_hash(title, category)
+    if expected_hash != item_hash_val:
+        raise HTTPException(status_code=400, detail="hash ne matche pas (anti-tampering)")
+    mark_done(item_hash_val, title, category, note=note)
+    return {"ok": True, "state": "done"}
+
+
+@app.post("/api/items/{item_hash_val}/reopen")
+async def api_reopen(item_hash_val: str, _=Depends(_require_session)):
+    reopen(item_hash_val)
+    return {"ok": True, "state": "open"}
+
+
+@app.post("/api/items/{item_hash_val}/draft-mail")
+async def api_draft_mail(item_hash_val: str, request: Request, _=Depends(_require_session)):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    item = body.get("item") or {}
+    if item_hash(item.get("title", ""), item.get("category", "")) != item_hash_val:
+        raise HTTPException(status_code=400, detail="hash ne matche pas")
+
+    obs_index = _load_observations_index()
+    sources = [obs_index[sid] for sid in item.get("source_ids", []) if sid in obs_index]
+
+    try:
+        draft = generate_draft(item, context_sources=sources)
+    except Exception as e:
+        logger.error(f"Erreur draft mail : {e}")
+        raise HTTPException(status_code=500, detail=f"Erreur generation : {e}")
+
+    log_action("draft_generated", item_hash_val, {"subject": draft.get("subject", "")[:100]})
+    return draft
+
+
+@app.post("/api/items/{item_hash_val}/confirm-send")
+async def api_confirm_send(item_hash_val: str, request: Request, _=Depends(_require_session)):
+    """Route placeholder : loggue l'intention, NE PAS envoyer reellement.
+
+    Dans une vraie integration, Sabrina confirme ici et le mail part via son
+    client mail avec un lien mailto: ou via une integration serveur SMTP."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    payload = {
+        "subject": body.get("subject", "")[:200],
+        "body_preview": body.get("body", "")[:500],
+        "recipient": body.get("recipient", ""),
+    }
+    log_action("send_confirmed_simulated", item_hash_val, payload)
+    return {"ok": True, "status": "logged", "note": "Envoi simule. Integration SMTP a brancher."}
+
+
+# ============ API DEBUG / HEALTH ============
+
+
+@app.get("/health", tags=["Ops"])
+async def health():
+    """Verification de sante de l'application et de ses dependances."""
+    return {"ok": True, "auth_enabled": is_auth_enabled(), "input_dir": str(INPUT_DIR)}
+
+
+@app.get("/api/analysis", tags=["Dashboard"])
+async def api_analysis(request: Request, _=Depends(_require_session)):
+    """Retourne la derniere analyse IA mise en cache."""
+    default_limiter.check(request)
+    return JSONResponse(_load_cached_analysis())
+
+
+# ============ WEBHOOK WHATSAPP (format Meta Cloud API) ============
+
+
+@app.get("/webhook/whatsapp", tags=["WhatsApp"])
+async def whatsapp_verify(request: Request):
+    """Verification initiale GET que Meta envoie pour valider l'endpoint."""
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token")
+    challenge = request.query_params.get("hub.challenge")
+    result = verify_challenge(mode, token, challenge)
+    if result is None:
+        raise HTTPException(status_code=403, detail="Verification refusee")
+    return int(result) if result.isdigit() else result
+
+
+@app.post("/webhook/whatsapp", tags=["WhatsApp"])
+async def whatsapp_incoming(request: Request):
+    """Recoit les messages entrants au format Meta Cloud API.
+
+    Verifie la signature HMAC X-Hub-Signature-256 si META_APP_SECRET est defini.
+    Rate limite a 120 req/min par IP (Meta a des rafales).
+    """
+    webhook_limiter.check(request)
+    raw = await request.body()
+    signature = request.headers.get("x-hub-signature-256")
+    if not verify_signature(raw, signature):
+        logger.warning(f"Signature webhook WhatsApp invalide depuis {request.client.host if request.client else '?'}")
+        raise HTTPException(status_code=401, detail="Signature invalide")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="JSON invalide")
+    messages = parse_meta_payload(payload)
+    if messages:
+        persist_messages(messages)
+    return {"received": len(messages)}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app:app", host="127.0.0.1", port=8765, reload=False)

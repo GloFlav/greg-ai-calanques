@@ -1,0 +1,15 @@
+.venv
+.git
+.github
+.env
+*.pyc
+__pycache__
+output
+test_data/extracted
+test_data/vrai_export
+.DS_Store
+.vscode
+.idea
+*.db
+tests
+GUIDE_JOUR_J.md

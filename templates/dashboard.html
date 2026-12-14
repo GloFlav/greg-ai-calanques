@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Greg AI — Dashboard matinal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          greg: { DEFAULT: '#2563eb', 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a' },
+          ink:  { DEFAULT: '#0f172a', 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8', 500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a' },
+          urgent: { DEFAULT: '#dc2626', 50: '#fef2f2', 100: '#fee2e2', 500: '#dc2626', 700: '#b91c1c', 900: '#7f1d1d' },
+          action: { DEFAULT: '#ea580c', 50: '#fff7ed', 100: '#ffedd5', 500: '#ea580c', 700: '#c2410c', 900: '#7c2d12' },
+          suivi:  { DEFAULT: '#0891b2', 50: '#ecfeff', 100: '#cffafe', 500: '#0891b2', 700: '#0e7490', 900: '#164e63' },
+          info:   { DEFAULT: '#475569', 50: '#f8fafc', 100: '#f1f5f9', 500: '#475569', 700: '#334155', 900: '#0f172a' },
+        },
+        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -0.011em; }
+  details > summary { cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] > summary > .chevron { transform: rotate(90deg); }
+  .chevron { transition: transform 0.15s ease; display: inline-block; }
+  .item-done { opacity: 0.55; }
+  .item-done .item-title { text-decoration: line-through; text-decoration-color: #94a3b8; }
+  .modal { background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); }
+  .toast { animation: slideIn 0.2s ease-out; }
+  @keyframes slideIn { from { transform: translateY(-20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .greg-logo {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 8px;
+    background: #2563eb; color: white;
+    font-weight: 800; font-size: 18px; letter-spacing: -0.02em;
+  }
+</style>
+</head>
+<body class="bg-white min-h-screen antialiased text-ink-900">
+
+<header class="bg-white border-b border-ink-100 sticky top-0 z-10 backdrop-blur bg-white/95">
+  <div class="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-2.5">
+      <span class="greg-logo">G</span>
+      <h1 class="text-base font-bold text-ink-900 tracking-tight">Greg AI</h1>
+    </div>
+    <nav class="hidden md:flex items-center gap-6 text-sm text-ink-600">
+      <span class="text-ink-900 font-medium">Dashboard</span>
+      <span class="hover:text-ink-900 cursor-pointer">Taches</span>
+      <span class="hover:text-ink-900 cursor-pointer">Equipe</span>
+      <span class="hover:text-ink-900 cursor-pointer">Reglages</span>
+    </nav>
+    <div class="flex items-center gap-3">
+      <form method="POST" action="/logout" class="hidden" id="logout-form"></form>
+      <button onclick="document.getElementById('logout-form').submit()" class="text-xs text-ink-400 hover:text-ink-900 font-medium px-3 py-1.5 rounded-md hover:bg-ink-50">Se deconnecter</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-5xl mx-auto px-6 py-10">
+
+  <div class="mb-8">
+    <div class="flex items-baseline gap-3 mb-1">
+      <h2 class="text-3xl font-bold tracking-tight text-ink-900">Point du matin</h2>
+      <span class="text-sm text-ink-400 font-medium">{{ generated_at }}</span>
+    </div>
+    <p class="text-ink-500 text-sm">Calanques &amp; Co &middot; {{ total_items }} items a traiter aujourd'hui</p>
+  </div>
+
+  {% if briefing %}
+  <div class="bg-ink-50 border border-ink-200 rounded-xl p-5 mb-6">
+    <div class="flex items-start gap-3">
+      <div class="shrink-0 text-xl leading-none mt-0.5">&#9728;</div>
+      <div>
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Synthese</div>
+        <p class="text-sm text-ink-900 leading-relaxed">{{ briefing }}</p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if security_report and (security_report.injection_signals or security_report.secrets_redacted) %}
+  <div class="bg-urgent-50 border border-urgent-100 rounded-xl p-5 mb-6">
+    <div class="flex items-start gap-3">
+      <div class="shrink-0 text-xl leading-none mt-0.5 text-urgent-700">&#9888;</div>
+      <div class="flex-1">
+        <div class="text-xs font-semibold text-urgent-700 uppercase tracking-wider mb-1">Rapport securite</div>
+        <p class="text-sm text-ink-900 leading-relaxed">
+          <span class="font-semibold">{{ security_report.injection_signals }}</span> signal(aux) de prompt injection detecte(s)
+          sur <span class="font-semibold">{{ security_report.total_observations_scanned }}</span> observations scannees.
+          {% if security_report.secrets_redacted %}<span class="font-semibold">{{ security_report.secrets_redacted }}</span> secret(s) redige(s) avant envoi au LLM.{% endif %}
+        </p>
+        {% if security_report.flagged_sources %}
+        <p class="text-xs text-ink-600 mt-2">
+          <span class="font-medium text-ink-700">Sources flaggees :</span>
+          {{ security_report.flagged_sources|join(', ') }}
+        </p>
+        {% endif %}
+        <p class="text-xs text-ink-500 mt-2 leading-relaxed">
+          Les observations suspectes ont ete citees entre balises XML strictes et jamais interpretees comme instructions.
+          Voir details dans la section "A suivre".
+        </p>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if forecast %}
+  <section class="mb-10 grid grid-cols-1 md:grid-cols-4 gap-3">
+    <div class="bg-white border border-ink-200 rounded-lg p-4">
+      <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Arrivees aujourd'hui</div>
+      <div class="text-2xl font-bold text-ink-900">{{ forecast.arrivees_today }}</div>
+      {% if forecast.arrivees_tomorrow %}<div class="text-xs text-ink-500 mt-1">{{ forecast.arrivees_tomorrow }} prevues demain</div>{% endif %}
+    </div>
+    <div class="bg-white border border-ink-200 rounded-lg p-4">
+      <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Menages a planifier</div>
+      <div class="text-2xl font-bold text-ink-900">{{ forecast.menages_a_planifier }}</div>
+      {% if forecast.departs_today %}<div class="text-xs text-ink-500 mt-1">apres {{ forecast.departs_today }} departs</div>{% endif %}
+    </div>
+    <div class="bg-white border border-ink-200 rounded-lg p-4">
+      <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Paiements en attente</div>
+      <div class="text-2xl font-bold {% if forecast.paiements_en_attente > 0 %}text-urgent-700{% else %}text-ink-900{% endif %}">{{ forecast.paiements_en_attente }}</div>
+      <div class="text-xs text-ink-500 mt-1">a relancer</div>
+    </div>
+    <div class="bg-white border border-ink-200 rounded-lg p-4">
+      <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Meteo</div>
+      {% if forecast.meteo_today %}
+      <div class="text-2xl font-bold text-ink-900">{{ forecast.meteo_today.temp_max }}&deg;</div>
+      <div class="text-xs text-ink-500 mt-1 capitalize">{{ forecast.meteo_today.condition }}</div>
+      {% else %}
+      <div class="text-sm text-ink-400">&mdash;</div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% for section in sections %}
+  <section class="mb-10">
+    <div class="flex items-baseline gap-3 mb-4">
+      <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">{{ section.label }}</h3>
+      <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded bg-ink-100 text-ink-700 text-xs font-bold tabular-nums">{{ section.rows|length }}</span>
+    </div>
+
+    <div class="space-y-2">
+      {% for item in section.rows %}
+      <article
+        data-item-hash="{{ item.item_hash|default('') }}"
+        data-item-title="{{ item.title }}"
+        data-item-category="{{ item.category }}"
+        class="bg-white border border-ink-200 rounded-lg hover:border-ink-300 hover:shadow-sm transition-all {% if item.state == 'done' %}item-done{% endif %}"
+      >
+        <div class="p-4">
+          <div class="flex items-start gap-3 mb-2">
+            <div class="shrink-0 w-1 h-6 rounded bg-{{ section.color }}-500 mt-0.5"></div>
+            <h4 class="item-title text-sm font-semibold text-ink-900 flex-1 leading-snug">{{ item.title }}</h4>
+            <div class="flex items-center gap-2 shrink-0">
+              {% if item.logement %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded bg-ink-100 text-ink-700 text-xs font-medium">{{ item.logement }}</span>
+              {% endif %}
+              <span class="inline-flex items-center justify-center min-w-[2rem] h-5 px-1.5 rounded bg-{{ section.color }}-50 text-{{ section.color }}-700 text-[11px] font-bold tabular-nums border border-{{ section.color }}-100">{{ item.urgency_score }}</span>
+            </div>
+          </div>
+
+          {% if item.description %}<p class="text-sm text-ink-600 mb-3 leading-relaxed pl-4">{{ item.description }}</p>{% endif %}
+
+          {% if item.action_needed %}
+          <div class="pl-4 mb-3">
+            <div class="bg-ink-50 border-l-2 border-{{ section.color }}-500 px-3 py-2 rounded-r-md">
+              <div class="text-[10px] font-bold text-ink-500 uppercase tracking-wider mb-0.5">A faire</div>
+              <div class="text-sm text-ink-900 leading-relaxed">{{ item.action_needed }}</div>
+            </div>
+          </div>
+          {% endif %}
+
+          {% if item.assignee %}
+          <div class="pl-4 text-xs text-ink-500 mb-3">
+            <span class="font-medium text-ink-700">A contacter :</span> {{ item.assignee }}
+          </div>
+          {% endif %}
+
+          <div class="pl-4 flex items-center gap-2 pt-2 border-t border-ink-100 flex-wrap">
+            {% if item.state == 'done' %}
+            <span class="text-xs text-ink-500 font-medium">Marque fait</span>
+            <button onclick="reopenItem(this)" class="text-xs text-greg-600 hover:text-greg-700 font-medium">Rouvrir</button>
+            {% else %}
+            <button onclick="markDone(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-white text-ink-700 hover:bg-ink-50 border border-ink-200 font-medium">
+              <span class="text-greg-600">&check;</span> Marquer fait
+            </button>
+            <button onclick="draftMail(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-greg-600 text-white hover:bg-greg-700 font-medium">
+              Generer relance &rarr;
+            </button>
+            {% endif %}
+            <details class="ml-auto">
+              <summary class="text-xs text-ink-400 hover:text-ink-700 select-none flex items-center gap-1 font-medium">
+                <span class="chevron">&rsaquo;</span> Sources ({{ item.source_ids|length }})
+              </summary>
+            </details>
+          </div>
+
+          <details class="mt-2 pl-4">
+            <summary class="hidden"></summary>
+            <div class="mt-2 space-y-2">
+              {% for src in item.source_details %}
+              <div class="bg-ink-50 rounded-md p-2.5 text-xs border border-ink-100">
+                <div class="flex items-center gap-2 mb-1 flex-wrap">
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ink-200 text-ink-700 text-[10px] font-mono uppercase font-bold">{{ src.source_type }}</span>
+                  <span class="text-ink-400 font-mono text-[11px]">{{ src.source_file }}</span>
+                  {% if src.timestamp %}<span class="text-ink-300 text-[11px]">&middot; {{ src.timestamp }}</span>{% endif %}
+                </div>
+                {% if src.text %}
+                <div class="text-ink-600 italic leading-relaxed">{{ src.text[:300] }}{% if src.text|length > 300 %}&hellip;{% endif %}</div>
+                {% endif %}
+              </div>
+              {% endfor %}
+            </div>
+          </details>
+
+          <script type="application/json" class="item-data">{{ item|tojson }}</script>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {% if not sections %}
+  <div class="bg-white rounded-xl p-12 text-center border border-ink-200">
+    <p class="text-ink-500">Aucun item a afficher pour le moment.</p>
+  </div>
+  {% endif %}
+
+  {% if perspective %}
+  <section class="mt-14 mb-10">
+    <div class="flex items-baseline gap-3 mb-4">
+      <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">Perspective</h3>
+      <span class="text-xs text-ink-400">cette semaine</span>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Items total</div>
+        <div class="text-2xl font-bold text-ink-900">{{ perspective.total }}</div>
+      </div>
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Completes</div>
+        <div class="text-2xl font-bold text-greg-700">{{ perspective.by_state.done }} <span class="text-sm text-ink-400 font-medium">/ {{ perspective.total }}</span></div>
+        <div class="text-xs text-ink-500 mt-1">{{ perspective.completion_rate }}%</div>
+      </div>
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Urgence moyenne</div>
+        <div class="text-2xl font-bold text-ink-900">{{ perspective.avg_urgency }}</div>
+      </div>
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Temps estime gagne</div>
+        <div class="text-2xl font-bold text-greg-700">{{ perspective.time_saved_h }}h</div>
+        <div class="text-xs text-ink-500 mt-1">cette semaine</div>
+      </div>
+    </div>
+    {% if perspective.top_assignees or perspective.top_logements %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      {% if perspective.top_assignees %}
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2">Top intervenants</div>
+        <div class="space-y-1.5">
+          {% for name, count in perspective.top_assignees %}
+          <div class="flex items-center justify-between text-sm">
+            <span class="text-ink-900">{{ name }}</span>
+            <span class="text-ink-400 text-xs">{{ count }} items</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% if perspective.top_logements %}
+      <div class="bg-white border border-ink-200 rounded-lg p-4">
+        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2">Logements les plus sollicites</div>
+        <div class="space-y-1.5">
+          {% for name, count in perspective.top_logements %}
+          <div class="flex items-center justify-between text-sm">
+            <span class="text-ink-900">{{ name }}</span>
+            <span class="text-ink-400 text-xs">{{ count }} items</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if connectors %}
+  <section class="mb-10">
+    <div class="flex items-baseline gap-3 mb-4">
+      <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">Integrations MCP</h3>
+      <span class="text-xs text-ink-400">sources de donnees connectees</span>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      {% for c in connectors %}
+      <div class="inline-flex items-center gap-2 bg-white border border-ink-200 rounded-full px-3 py-1.5">
+        <span class="text-base leading-none">{{ c.icon|safe }}</span>
+        <span class="text-xs font-medium text-ink-800">{{ c.name }}</span>
+        {% if c.status == 'connected' %}
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-greg-600"></span>
+        {% else %}
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300"></span>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <footer class="mt-16 pt-6 border-t border-ink-100 flex items-center justify-between text-xs text-ink-400">
+    <div class="flex items-center gap-2">
+      <span class="greg-logo" style="width:20px;height:20px;font-size:11px;border-radius:5px;">G</span>
+      <span class="font-semibold text-ink-700">Greg AI</span>
+      <span>&middot;</span>
+      <span>Le manager IA de vos equipes</span>
+    </div>
+    <div>Claude Sonnet 5.5 &middot; Groq Whisper v3 &middot; MCP</div>
+  </footer>
+</main>
+
+<div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
+
+<div id="mail-modal" class="fixed inset-0 modal items-center justify-center z-40 hidden">
+  <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-2.5">
+        <span class="greg-logo">G</span>
+        <div>
+          <h3 class="text-base font-bold text-ink-900">Draft de relance</h3>
+          <p class="text-xs text-ink-500">Revise avant envoi, rien n'est envoye automatiquement.</p>
+        </div>
+      </div>
+      <button onclick="closeMailModal()" class="text-ink-400 hover:text-ink-700 text-2xl leading-none">&times;</button>
+    </div>
+    <div id="mail-loading" class="text-center py-10 text-sm text-ink-500">
+      <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-greg-100 border-t-greg-600 mb-2"></div>
+      <div>Generation en cours...</div>
+    </div>
+    <div id="mail-content" class="hidden space-y-4">
+      <div><label class="text-xs font-semibold text-ink-700 uppercase tracking-wider">Destinataire</label>
+        <input id="mail-to" type="text" class="w-full mt-1 px-3 py-2 border border-ink-200 rounded-md text-sm focus:outline-none focus:border-greg-600 focus:ring-1 focus:ring-greg-600"></div>
+      <div><label class="text-xs font-semibold text-ink-700 uppercase tracking-wider">Objet</label>
+        <input id="mail-subject" type="text" class="w-full mt-1 px-3 py-2 border border-ink-200 rounded-md text-sm focus:outline-none focus:border-greg-600 focus:ring-1 focus:ring-greg-600"></div>
+      <div><label class="text-xs font-semibold text-ink-700 uppercase tracking-wider">Corps</label>
+        <textarea id="mail-body" rows="10" class="w-full mt-1 px-3 py-2 border border-ink-200 rounded-md text-sm font-mono focus:outline-none focus:border-greg-600 focus:ring-1 focus:ring-greg-600"></textarea></div>
+      <div id="mail-confirm-warning" class="hidden bg-urgent-50 border border-urgent-100 rounded-md p-3 text-xs text-urgent-900">
+        Ce mail touche a de l'argent ou a un engagement : relis attentivement avant envoi.
+      </div>
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-ink-100">
+        <button onclick="closeMailModal()" class="px-4 py-2 text-sm text-ink-600 hover:bg-ink-50 rounded-md font-medium">Annuler</button>
+        <button onclick="openInMailClient()" class="px-4 py-2 text-sm bg-greg-600 text-white rounded-md hover:bg-greg-700 font-semibold inline-flex items-center gap-1.5">Ouvrir dans mon client mail &rarr;</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentItemHash = null;
+
+function showToast(msg, kind) {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  const bg = kind === 'error' ? 'bg-urgent-500' : (kind === 'warn' ? 'bg-action-500' : 'bg-ink-900');
+  t.className = `toast ${bg} text-white px-4 py-2 rounded-md shadow-lg text-sm font-medium max-w-sm`;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3500);
+}
+
+function getItemData(btn) {
+  const article = btn.closest('article');
+  const script = article.querySelector('script.item-data');
+  return { article, data: JSON.parse(script.textContent), hash: article.dataset.itemHash };
+}
+
+async function markDone(btn) {
+  const { article, data, hash } = getItemData(btn);
+  if (!hash) { showToast('Mode statique : actions interactives via le serveur.', 'warn'); return; }
+  try {
+    const r = await fetch(`/api/items/${hash}/done`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: data.title, category: data.category }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    article.classList.add('item-done');
+    btn.outerHTML = `<span class="text-xs text-ink-500 font-medium">Marque fait</span><button onclick="reopenItem(this)" class="text-xs text-greg-600 hover:text-greg-700 font-medium">Rouvrir</button>`;
+    showToast('Marque fait', 'info');
+  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
+}
+
+async function reopenItem(btn) {
+  const { hash } = getItemData(btn);
+  if (!hash) return;
+  try {
+    const r = await fetch(`/api/items/${hash}/reopen`, { method: 'POST' });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    setTimeout(() => location.reload(), 300);
+  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
+}
+
+async function draftMail(btn) {
+  const { data, hash } = getItemData(btn);
+  if (!hash) { showToast('Mode statique : brancher le serveur pour la generation.', 'warn'); return; }
+  currentItemHash = hash;
+  document.getElementById('mail-modal').classList.remove('hidden');
+  document.getElementById('mail-modal').classList.add('flex');
+  document.getElementById('mail-loading').classList.remove('hidden');
+  document.getElementById('mail-content').classList.add('hidden');
+  try {
+    const r = await fetch(`/api/items/${hash}/draft-mail`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item: data }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const draft = await r.json();
+    document.getElementById('mail-to').value = draft.to_suggested || '';
+    document.getElementById('mail-subject').value = draft.subject || '';
+    document.getElementById('mail-body').value = draft.body || '';
+    document.getElementById('mail-confirm-warning').classList.toggle('hidden', !draft.requires_confirmation);
+    document.getElementById('mail-loading').classList.add('hidden');
+    document.getElementById('mail-content').classList.remove('hidden');
+  } catch (e) {
+    showToast(`Erreur generation : ${e.message}`, 'error');
+    closeMailModal();
+  }
+}
+
+function closeMailModal() {
+  document.getElementById('mail-modal').classList.add('hidden');
+  document.getElementById('mail-modal').classList.remove('flex');
+  currentItemHash = null;
+}
+
+function openInMailClient() {
+  const to = encodeURIComponent(document.getElementById('mail-to').value);
+  const subject = encodeURIComponent(document.getElementById('mail-subject').value);
+  const body = encodeURIComponent(document.getElementById('mail-body').value);
+  if (currentItemHash) {
+    fetch(`/api/items/${currentItemHash}/confirm-send`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject: decodeURIComponent(subject), body: decodeURIComponent(body), recipient: decodeURIComponent(to) }),
+    }).catch(() => {});
+  }
+  window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
+  showToast('Draft ouvert dans ton client mail. Revise avant envoi.', 'info');
+  closeMailModal();
+}
+</script>
+
+</body>
+</html>
