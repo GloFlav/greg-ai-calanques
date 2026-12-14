@@ -29,7 +29,7 @@ from src.logging_setup import setup_logging
 from src.ingestion import list_files
 from src.normalization import normalize_all
 from src.render import render_dashboard
-from src.db import init_db, enrich_items_with_status, mark_done, reopen, log_action, item_hash
+from src.db import init_db, enrich_items_with_status, mark_done, reopen, log_action, item_hash, transition
 from src.mail_draft import generate_draft
 from src.auth import is_auth_enabled, verify_password, create_session, verify_session
 from src.rate_limit import default_limiter, write_limiter, webhook_limiter
@@ -52,6 +52,21 @@ STATIC_DIR.mkdir(parents=True, exist_ok=True)
 
 # Favicon + assets brand Greg AI
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+# Media manipulables : photos, vocaux, PDFs des observations. Read-only, sans traversal.
+MEDIA_ROOTS = {
+    "sample": PROJECT_ROOT / "test_data" / "sample",
+    "vrai_export": PROJECT_ROOT / "test_data" / "vrai_export",
+}
+
+
+def _current_user(request: Request) -> str:
+    """Nom du user connecte, fallback anonymous."""
+    try:
+        session = verify_session(request.cookies.get("greg_session", ""))
+        return session.get("user", "anonymous") if session else "anonymous"
+    except Exception:
+        return "anonymous"
 
 # React Vite app (build dans web_dist/). Servi sur /app/ apres `cd web && npm run build`.
 WEB_DIST = PROJECT_ROOT / "web_dist"
@@ -257,11 +272,168 @@ async def health():
     return {"ok": True, "auth_enabled": is_auth_enabled(), "input_dir": str(INPUT_DIR)}
 
 
+@app.get("/media/{filename:path}", tags=["Dashboard"])
+async def serve_media(filename: str, request: Request, _=Depends(_require_session)):
+    """Sert les fichiers sources (photos, vocaux, PDF) depuis test_data/.
+    Securite : pas de path traversal, matching exact sur le nom de fichier."""
+    default_limiter.check(request)
+    # Cherche le fichier dans tous les roots media
+    for root in MEDIA_ROOTS.values():
+        if not root.exists():
+            continue
+        # Match par basename (filename dans l'URL peut contenir des sous-chemins apres #)
+        name = Path(filename).name  # protege contre ../../
+        for candidate in root.rglob(name):
+            if candidate.is_file():
+                from fastapi.responses import FileResponse
+                return FileResponse(
+                    path=str(candidate),
+                    headers={"Cache-Control": "max-age=3600"},
+                )
+    raise HTTPException(status_code=404, detail=f"Fichier non trouve : {filename}")
+
+
+@app.get("/api/history", tags=["Dashboard"])
+async def api_history(request: Request, limit: int = 50, _=Depends(_require_session)):
+    """Journal d'audit : qui a fait quoi, quand (depuis action_log)."""
+    default_limiter.check(request)
+    from src.db import get_action_log
+    try:
+        rows = get_action_log(limit=limit)
+    except Exception:
+        rows = []
+    return {"actions": rows}
+
+
 @app.get("/api/analysis", tags=["Dashboard"])
 async def api_analysis(request: Request, _=Depends(_require_session)):
     """Retourne la derniere analyse IA mise en cache."""
     default_limiter.check(request)
     return JSONResponse(_load_cached_analysis())
+
+
+@app.get("/analysis.json", tags=["Dashboard"])
+async def analysis_json(request: Request, _=Depends(_require_session)):
+    """Alias public pour acceder au JSON brut depuis le dashboard."""
+    return JSONResponse(_load_cached_analysis())
+
+
+@app.get("/observations.json", tags=["Dashboard"])
+async def observations_json(request: Request, _=Depends(_require_session)):
+    """Observations brutes (sanitisees) utilisees pour l'analyse."""
+    obs_path = OUTPUT_DIR / "observations.json"
+    if not obs_path.exists():
+        return JSONResponse({"detail": "Aucune analyse. Lance : python main.py --input-dir <dir>"}, status_code=404)
+    return JSONResponse(json.loads(obs_path.read_text(encoding="utf-8")))
+
+
+@app.post("/api/items/{item_hash_val}/transition", tags=["Dashboard"])
+async def api_item_transition(
+    item_hash_val: str,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Transition d'etat : open -> doing -> pending_validation -> done, ou retour."""
+    write_limiter.check(request)
+    new_state = (payload.get("state") or "").strip()
+    try:
+        transition(
+            item_hash_val=item_hash_val,
+            title=payload.get("title", ""),
+            category=payload.get("category", "info"),
+            new_state=new_state,
+            actor=_current_user(request),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True, "state": new_state}
+
+
+@app.post("/api/items/{item_hash_val}/recategorize", tags=["Dashboard"])
+async def api_item_recategorize(
+    item_hash_val: str,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Reclasse un item dans une nouvelle categorie (humain corrige l'IA)."""
+    write_limiter.check(request)
+    old = (payload.get("from") or "").strip()
+    new = (payload.get("to") or "").strip()
+    if new not in {"urgent", "action_jour", "suivi", "info"}:
+        raise HTTPException(status_code=400, detail="Categorie invalide")
+    log_action(
+        action="recategorize",
+        item_hash_val=item_hash_val,
+        payload={"title": payload.get("title", ""), "from": old, "to": new},
+        actor=_current_user(request),
+    )
+    return {"ok": True, "from": old, "to": new}
+
+
+@app.post("/api/items/{item_hash_val}/flag-ai", tags=["Dashboard"])
+async def api_item_flag_ai(
+    item_hash_val: str,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Flag humain : l'item est une hallucination ou mauvaise interpretation IA.
+    Sert d'eval set pour ameliorer le prompt plus tard."""
+    write_limiter.check(request)
+    log_action(
+        action="flag_ai",
+        item_hash_val=item_hash_val,
+        payload={
+            "title": payload.get("title", ""),
+            "category": payload.get("category", ""),
+            "feedback_type": payload.get("feedback_type", "hallucination"),
+            "note": payload.get("note", ""),
+        },
+        actor=_current_user(request),
+    )
+    return {"ok": True, "logged": True}
+
+
+@app.post("/api/items/{item_hash_val}/assign", tags=["Dashboard"])
+async def api_item_assign(
+    item_hash_val: str,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Reassigne un item a un autre equipier. Journalise dans action_log."""
+    write_limiter.check(request)
+    verify_csrf(request)
+    new_assignee = (payload.get("assignee") or "").strip()
+    if not new_assignee:
+        raise HTTPException(status_code=400, detail="assignee requis")
+    title = payload.get("title", "")
+    category = payload.get("category", "info")
+    from src.db import log_action
+    log_action(item_hash_val, "reassign", actor=_current_user(request), metadata={"to": new_assignee})
+    return {"ok": True, "item_hash": item_hash_val, "assignee": new_assignee}
+
+
+@app.post("/api/items/{item_hash_val}/snooze", tags=["Dashboard"])
+async def api_item_snooze(
+    item_hash_val: str,
+    payload: dict,
+    request: Request,
+    _=Depends(_require_session),
+):
+    """Reporte un item d'un certain nombre d'heures (snooze)."""
+    write_limiter.check(request)
+    verify_csrf(request)
+    hours = int(payload.get("hours", 24))
+    title = payload.get("title", "")
+    category = payload.get("category", "info")
+    from src.db import mark_snoozed
+    from datetime import datetime, timedelta
+    until = (datetime.now() + timedelta(hours=hours)).isoformat()
+    mark_snoozed(item_hash_val, title=title, category=category, until=until)
+    return {"ok": True, "item_hash": item_hash_val, "snoozed_until": until}
 
 
 # ============ WEBHOOK WHATSAPP (format Meta Cloud API) ============

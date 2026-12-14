@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS item_status (
     item_hash TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     category TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ('open', 'done', 'snoozed')),
+    state TEXT NOT NULL CHECK(state IN ('open', 'doing', 'pending_validation', 'done', 'snoozed')),
     done_at TEXT,
     snoozed_until TEXT,
     note TEXT,
@@ -120,6 +120,30 @@ def reopen(item_hash_val: str, actor: str = "sabrina", db_path: Path = DEFAULT_D
         )
 
 
+def transition(item_hash_val: str, title: str, category: str, new_state: str,
+               actor: str = "sabrina", db_path: Path = DEFAULT_DB_PATH):
+    """Change l'etat d'un item vers n'importe quel etat autorise.
+    States valides : open / doing / pending_validation / done / snoozed."""
+    valid = {"open", "doing", "pending_validation", "done", "snoozed"}
+    if new_state not in valid:
+        raise ValueError(f"Etat invalide : {new_state}. Attendu : {valid}")
+    init_db(db_path)
+    now = datetime.utcnow().isoformat()
+    done_at = now if new_state == "done" else None
+    with _connect(db_path) as conn:
+        conn.execute("""
+            INSERT INTO item_status (item_hash, title, category, state, done_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(item_hash) DO UPDATE SET
+              state=excluded.state, done_at=excluded.done_at, updated_at=excluded.updated_at
+        """, (item_hash_val, title[:200], category, new_state, done_at, now))
+        conn.execute(
+            "INSERT INTO action_log (item_hash, action, payload, actor) VALUES (?, ?, ?, ?)",
+            (item_hash_val, f"transition_{new_state}", json.dumps({"state": new_state}, ensure_ascii=False), actor),
+        )
+    logger.info(f"Item {item_hash_val} -> {new_state} par {actor}")
+
+
 def snooze(item_hash_val: str, title: str, category: str, until_iso: str,
            actor: str = "sabrina", db_path: Path = DEFAULT_DB_PATH):
     init_db(db_path)
@@ -145,6 +169,32 @@ def log_action(action: str, item_hash_val: str | None, payload: dict | None,
             "INSERT INTO action_log (item_hash, action, payload, actor) VALUES (?, ?, ?, ?)",
             (item_hash_val, action, json.dumps(payload or {}, ensure_ascii=False), actor),
         )
+
+
+def get_action_log(limit: int = 50, db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Journal d'audit : derniere actions triees du plus recent au plus ancien."""
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        cur = conn.execute(
+            "SELECT id, item_hash, action, payload, actor, created_at FROM action_log "
+            "ORDER BY id DESC LIMIT ?",
+            (limit,),
+        )
+        rows = []
+        for r in cur:
+            try:
+                payload = json.loads(r[3]) if r[3] else {}
+            except Exception:
+                payload = {}
+            rows.append({
+                "id": r[0],
+                "item_hash": r[1],
+                "action": r[2],
+                "payload": payload,
+                "actor": r[4],
+                "created_at": r[5],
+            })
+        return rows
 
 
 def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH) -> list[dict]:

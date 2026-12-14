@@ -108,6 +108,13 @@ CATEGORIES :
 - suivi : a garder a l'oeil (devis en cours, messages suspects, tendances)
 - info : bon a savoir, pas d'action requise
 
+SCORE D'URGENCE (0-100), calibration :
+- 90-100 : voyageur bloque / sans acces, degat des eaux en cours, famille vulnerable sans chauffage, deadline < 6h, compromis securite
+- 70-89 : fuite non traitee, serrure HS, chauffagiste a valider, syndic a prevenir, enfants / bebe impactes dans 24-48h
+- 50-69 : facture a payer sous 7 jours, plainte client non resolue, relance mail silencieuse, stock critique
+- 30-49 : devis en cours, conges a planifier, suivi copropriete, tache a ne pas oublier dans la semaine
+- 0-29 : info seule, pas d'action immediate
+
 REGLES DE PRODUCTION :
 - Priorise le concret et l'actionnable. Pas d'avis vague.
 - Si une information est ambigue, cree un item "a verifier" plutot que d'inventer.

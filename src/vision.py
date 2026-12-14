@@ -61,6 +61,8 @@ def describe_image(img_path: str | Path, context: str = "") -> str:
                 ],
             }],
         )
-        return r.content[0].text.strip()
+        # Claude Sonnet 5.5 renvoie des blocks thinking + text. On ne garde que le texte.
+        text_parts = [b.text for b in r.content if getattr(b, "type", None) == "text" and hasattr(b, "text")]
+        return " ".join(text_parts).strip() or "[VISION: reponse vide]"
     except Exception as e:
         return f"[VISION ERROR: {e}]"

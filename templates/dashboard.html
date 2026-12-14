@@ -36,6 +36,13 @@
 </script>
 <style>
   body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -0.011em; }
+  .filter-chip {
+    background: white; border-color: #E3E7ED; color: #46505E;
+  }
+  .filter-chip:hover { background: #F6F8FB; }
+  .filter-chip.active {
+    background: #EAF3FB; border-color: #1E6FB8; color: #1E6FB8;
+  }
   details > summary { cursor: pointer; list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
   details[open] > summary > .chevron { transform: rotate(90deg); }
@@ -58,12 +65,18 @@
   .greg-card { background: white; border: 1px solid #E3E7ED; box-shadow: 0 1px 2px rgba(26, 35, 50, 0.04); }
   .greg-card:hover { border-color: #C9D1DC; box-shadow: 0 2px 8px rgba(26, 35, 50, 0.06); }
 
-  /* Sidebar */
-  .app-shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
+  /* Sidebar + main + aside droite */
+  .app-shell { display: grid; grid-template-columns: 220px 1fr 280px; min-height: 100vh; gap: 0; }
   .sidebar {
-    background: white; border-right: 1px solid #E3E7ED; padding: 20px 14px;
+    background: white; border-right: 1px solid #E3E7ED; padding: 18px 12px;
     position: sticky; top: 0; height: 100vh; overflow-y: auto;
   }
+  .right-aside {
+    background: #FAFBFC; border-left: 1px solid #E3E7ED; padding: 18px 14px;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .mini-card { background: white; border: 1px solid #E3E7ED; border-radius: 8px; padding: 10px 12px; }
+  .mini-card-title { font-size: 10px; font-weight: 700; color: #5B6573; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
   .nav-item {
     display: flex; align-items: center; gap: 10px;
     padding: 9px 12px; border-radius: 8px; cursor: pointer;
@@ -72,12 +85,16 @@
     text-decoration: none;
   }
   .nav-item:hover { background: #F6F8FB; color: #1A2332; }
-  .nav-item.active { background: #EAF3FB; color: #1E6FB8; font-weight: 600; }
+  .nav-item.actif { background: #EAF3FB; color: #1E6FB8; font-weight: 600; }
   .nav-item svg { flex-shrink: 0; }
   .nav-label { font-size: 11px; font-weight: 700; color: #5B6573; text-transform: uppercase; letter-spacing: 0.04em; padding: 12px 12px 6px; }
   .tab-pane { display: none; }
-  .tab-pane.active { display: block; }
+  .tab-pane.actif { display: block; }
 
+  @media (max-width: 1200px) {
+    .app-shell { grid-template-columns: 200px 1fr; }
+    .right-aside { display: none; }
+  }
   @media (max-width: 768px) {
     .app-shell { grid-template-columns: 1fr; }
     .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid #E3E7ED; padding: 10px 14px; }
@@ -101,21 +118,21 @@
 
   <div class="nav-label">Pilotage</div>
   <nav class="flex flex-col gap-0.5">
-    <a href="#dashboard" class="nav-item active" data-tab="dashboard" onclick="switchTab(event,'dashboard')">
+    <a href="#dashboard" class="nav-item actif" data-tab="dashboard" onclick="switchTab(event,'dashboard')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
       Dashboard
     </a>
     <a href="#taches" class="nav-item" data-tab="taches" onclick="switchTab(event,'taches')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>
-      Taches
+      Tâches
     </a>
     <a href="#equipe" class="nav-item" data-tab="equipe" onclick="switchTab(event,'equipe')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      Equipe
+      Équipe
     </a>
     <a href="#reglages" class="nav-item" data-tab="reglages" onclick="switchTab(event,'reglages')">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-      Reglages
+      Réglages
     </a>
   </nav>
 
@@ -135,15 +152,15 @@
     <form method="POST" action="/logout" class="px-2">
       <button type="submit" class="nav-item w-full text-left text-ink-400 hover:text-urgent-700">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
-        Se deconnecter
+        Se déconnecter
       </button>
     </form>
   </div>
 </aside>
 
-<main class="max-w-5xl mx-auto px-6 py-10 w-full">
+<main class="px-6 py-6 w-full min-w-0">
 
-<div id="tab-dashboard" class="tab-pane active">
+<div id="tab-dashboard" class="tab-pane actif">
 
   <div class="mb-8">
     <div class="flex items-baseline gap-3 mb-1">
@@ -153,17 +170,98 @@
     <p class="text-ink-500 text-sm">Calanques &amp; Co &middot; {{ total_items }} items a traiter aujourd'hui</p>
   </div>
 
-  {% if briefing %}
-  <div class="bg-ink-50 border border-ink-200 rounded-xl p-5 mb-6">
-    <div class="flex items-start gap-3">
-      <div class="shrink-0 text-greg-600 mt-0.5">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+  {# Synthèse rapide calculee depuis les items (pas depuis la paragraphe LLM) #}
+  {% set all_items = [] %}
+  {% for section in sections %}{% for it in section.rows %}{% set _ = all_items.append(it) %}{% endfor %}{% endfor %}
+  {% set ns = namespace(urgent=0, action=0, suivi=0, pending=0) %}
+  {% for it in all_items %}
+    {% if it.category == 'urgent' %}{% set ns.urgent = ns.urgent + 1 %}{% endif %}
+    {% if it.category == 'action_jour' %}{% set ns.action = ns.action + 1 %}{% endif %}
+    {% if it.category == 'suivi' %}{% set ns.suivi = ns.suivi + 1 %}{% endif %}
+    {% if it.state != 'done' %}{% set ns.pending = ns.pending + 1 %}{% endif %}
+  {% endfor %}
+  {% set nb_urgent = ns.urgent %}{% set nb_action = ns.action %}{% set nb_suivi = ns.suivi %}{% set nb_pending = ns.pending %}
+  {% set assignees_count = {} %}
+  {% for it in all_items if it.assignee and it.state != 'done' %}
+    {% for name in it.assignee.split('/') %}
+      {% set n = name.strip() %}
+      {% if n %}{% set _ = assignees_count.update({n: assignees_count.get(n, 0) + 1}) %}{% endif %}
+    {% endfor %}
+  {% endfor %}
+  {% set top_assignees = (assignees_count.items() | list | sort(attribute='1', reverse=True))[:3] %}
+
+  <div class="bg-white border border-ink-200 rounded-xl p-5 mb-6 shadow-sm">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="shrink-0 w-8 h-8 rounded-lg bg-greg-50 text-greg-700 inline-flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
       </div>
-      <div>
-        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Synthese</div>
-        <p class="text-sm text-ink-900 leading-relaxed">{{ briefing }}</p>
+      <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">Synthèse rapide</h3>
+    </div>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+      <div><div class="text-2xl font-bold text-urgent-600">{{ nb_urgent }}</div><div class="text-xs text-ink-500 mt-0.5">urgent{% if nb_urgent > 1 %}s{% endif %}</div></div>
+      <div><div class="text-2xl font-bold text-action-600">{{ nb_action }}</div><div class="text-xs text-ink-500 mt-0.5">actions du jour</div></div>
+      <div><div class="text-2xl font-bold text-suivi-600">{{ nb_suivi }}</div><div class="text-xs text-ink-500 mt-0.5">a suivre</div></div>
+      <div><div class="text-2xl font-bold text-ink-900">{{ nb_pending }}</div><div class="text-xs text-ink-500 mt-0.5">en attente</div></div>
+    </div>
+    {% if top_assignees %}
+    <div class="pt-3 border-t border-ink-100">
+      <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-2">Charge par personne <span class="text-ink-400 font-normal normal-case tracking-normal">(clique pour voir ses taches)</span></div>
+      <div class="flex flex-wrap gap-2">
+        {% for name, count in top_assignees %}
+        <button
+          onclick="filterByAssignee('{{ name|e }}')"
+          class="inline-flex items-center gap-1.5 bg-ink-50 hover:bg-greg-50 hover:border-greg-300 border border-ink-200 rounded-full px-3 py-1 text-xs cursor-pointer transition"
+          title="Voir les {{ count }} taches de {{ name }}"
+        >
+          <span class="font-medium text-ink-900">{{ name }}</span>
+          <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-greg-600 text-white font-bold text-[10px]">{{ count }}</span>
+        </button>
+        {% endfor %}
       </div>
     </div>
+    {% endif %}
+    {% if briefing %}
+    <details class="mt-4 pt-3 border-t border-ink-100">
+      <summary class="text-xs text-ink-500 hover:text-ink-700 font-medium cursor-pointer">Contexte IA ({{ briefing|length }} car.)</summary>
+      <p class="text-xs text-ink-600 leading-relaxed mt-2">{{ briefing }}</p>
+    </details>
+    {% endif %}
+  </div>
+  {% set nb_urgent_initial = nb_urgent %}
+
+  {% set urgent_items = [] %}
+  {% for section in sections %}{% if section.key == 'urgent' %}{% for it in section.rows %}{% set _ = urgent_items.append(it) %}{% endfor %}{% endif %}{% endfor %}
+  {% if urgent_items %}
+  <div class="bg-urgent-50 border-2 border-urgent-500 rounded-xl p-6 mb-6 shadow-md">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="shrink-0 w-10 h-10 rounded-lg bg-urgent-500 text-white inline-flex items-center justify-center">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>
+      </div>
+      <div>
+        <h3 class="text-xl font-bold text-urgent-900">Les {{ urgent_items|length }} premieres choses a faire</h3>
+        <p class="text-xs text-urgent-700 font-medium">Avant tout le reste. Bloquants pour les voyageurs ou pour la journee.</p>
+      </div>
+    </div>
+    <ol class="space-y-3">
+      {% for it in urgent_items[:5] %}
+      <li class="bg-white border border-urgent-100 rounded-lg p-4 flex items-start gap-3">
+        <span class="shrink-0 w-7 h-7 rounded-full bg-urgent-500 text-white font-bold text-sm inline-flex items-center justify-center">{{ loop.index }}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-start justify-between gap-3 mb-1">
+            <div class="font-semibold text-sm text-ink-900 leading-snug">{{ it.title }}</div>
+            <span class="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded bg-urgent-500 text-white text-[10px] font-bold tabular-nums" title="Score d'urgence calcule par l'IA, de 0 (info) a 100 (critique)">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              {{ it.urgency_score }}/100
+            </span>
+          </div>
+          {% if it.action_needed %}
+          <div class="text-xs text-ink-700 leading-relaxed mt-1"><span class="font-semibold text-urgent-700">A faire :</span> {{ it.action_needed }}</div>
+          {% endif %}
+          {% if it.assignee %}<div class="text-[11px] text-ink-500 mt-1.5">{{ it.assignee }}{% if it.logement %} &middot; {{ it.logement }}{% endif %}</div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
   </div>
   {% endif %}
 
@@ -174,7 +272,7 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
       </div>
       <div class="flex-1">
-        <div class="text-xs font-semibold text-urgent-700 uppercase tracking-wider mb-1">Rapport securite</div>
+        <div class="text-xs font-semibold text-urgent-700 uppercase tracking-wider mb-1">Rapport sécurité</div>
         <p class="text-sm text-ink-900 leading-relaxed">
           <span class="font-semibold">{{ security_report.injection_signals }}</span> signal(aux) de prompt injection detecte(s)
           sur <span class="font-semibold">{{ security_report.total_observations_scanned }}</span> observations scannees.
@@ -200,7 +298,7 @@
     <div class="bg-white border border-ink-200 rounded-lg p-4">
       <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Arrivees aujourd'hui</div>
       <div class="text-2xl font-bold text-ink-900">{{ forecast.arrivees_today }}</div>
-      {% if forecast.arrivees_tomorrow %}<div class="text-xs text-ink-500 mt-1">{{ forecast.arrivees_tomorrow }} prevues demain</div>{% endif %}
+      {% if forecast.arrivees_tomorrow %}<div class="text-xs text-ink-500 mt-1">{{ forecast.arrivees_tomorrow }} prévues demain</div>{% endif %}
     </div>
     <div class="bg-white border border-ink-200 rounded-lg p-4">
       <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Menages a planifier</div>
@@ -224,11 +322,29 @@
   </section>
   {% endif %}
 
+  <div class="flex items-center gap-2 mb-6 flex-wrap">
+    <span class="text-xs font-semibold text-ink-500 uppercase tracking-wider mr-1">Afficher :</span>
+    <button data-filter="all" onclick="applyFilter('all', this)" class="filter-chip active text-xs px-3 py-1 rounded-full border font-medium transition">Tout</button>
+    <button data-filter="pending" onclick="applyFilter('pending', this)" class="filter-chip text-xs px-3 py-1 rounded-full border font-medium transition">En attente</button>
+    <button data-filter="done" onclick="applyFilter('done', this)" class="filter-chip text-xs px-3 py-1 rounded-full border font-medium transition">Faits</button>
+    <span class="ml-4 text-xs font-semibold text-ink-500 uppercase tracking-wider mr-1">Tri :</span>
+    <button id="sort-toggle" data-dir="desc" onclick="toggleSort(this)" class="text-xs px-3 py-1 rounded-full border border-greg-300 bg-greg-50 text-greg-700 font-medium hover:bg-greg-100">
+      <span id="sort-label">Plus urgent d'abord</span>
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="inline-block ml-1"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+  </div>
+
   {% for section in sections %}
-  <section class="mb-10">
+  <section class="mb-10 section-block" data-section-key="{{ section.key }}">
     <div class="flex items-baseline gap-3 mb-4">
       <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">{{ section.label }}</h3>
       <span class="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1.5 rounded bg-ink-100 text-ink-700 text-xs font-bold tabular-nums">{{ section.rows|length }}</span>
+      {% set done_count = namespace(v=0) %}
+      {% for it in section.rows %}{% if it.state == 'done' %}{% set done_count.v = done_count.v + 1 %}{% endif %}{% endfor %}
+      <span class="text-xs text-ink-500">
+        <span class="section-done-count">{{ done_count.v }}</span> fait &middot;
+        <span class="section-pending-count">{{ section.rows|length - done_count.v }}</span> en attente
+      </span>
     </div>
 
     <div class="space-y-2">
@@ -247,7 +363,13 @@
               {% if item.logement %}
               <span class="inline-flex items-center px-2 py-0.5 rounded bg-ink-100 text-ink-700 text-xs font-medium">{{ item.logement }}</span>
               {% endif %}
-              <span class="inline-flex items-center justify-center min-w-[2rem] h-5 px-1.5 rounded bg-{{ section.color }}-50 text-{{ section.color }}-700 text-[11px] font-bold tabular-nums border border-{{ section.color }}-100">{{ item.urgency_score }}</span>
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-{{ section.color }}-50 text-{{ section.color }}-700 text-[10px] font-bold tabular-nums border border-{{ section.color }}-100"
+                title="Score d'urgence IA : {{ item.urgency_score }}/100"
+              >
+                <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                {{ item.urgency_score }}/100
+              </span>
             </div>
           </div>
 
@@ -269,16 +391,50 @@
           {% endif %}
 
           <div class="pl-4 flex items-center gap-2 pt-2 border-t border-ink-100 flex-wrap">
-            {% if item.state == 'done' %}
-            <span class="text-xs text-ink-500 font-medium">Marque fait</span>
-            <button onclick="reopenItem(this)" class="text-xs text-greg-600 hover:text-greg-700 font-medium">Rouvrir</button>
+            {% set current_state = item.state|default('open') %}
+            {% if current_state == 'done' %}
+              <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-suivi-50 text-suivi-700 border border-suivi-100 font-semibold">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                Fait
+              </span>
+              <button onclick="setState(this,'open')" class="text-xs text-greg-600 hover:text-greg-700 font-medium">Rouvrir</button>
             {% else %}
-            <button onclick="markDone(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-white text-ink-700 hover:bg-ink-50 border border-ink-200 font-medium">
-              <span class="text-greg-600">&check;</span> Marquer fait
-            </button>
-            <button onclick="draftMail(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-greg-600 text-white hover:bg-greg-700 font-medium">
-              Generer relance &rarr;
-            </button>
+              {% if current_state == 'doing' %}
+              <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-action-50 text-action-700 border border-action-100 font-semibold">En cours</span>
+              {% elif current_state == 'pending_validation' %}
+              <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-greg-50 text-greg-700 border border-greg-100 font-semibold">Validation attendue</span>
+              {% else %}
+              <span class="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-ink-100 text-ink-700 border border-ink-200 font-semibold">En attente</span>
+              {% endif %}
+
+              {% if current_state == 'open' %}
+              <button onclick="setState(this,'doing')" class="text-xs px-2.5 py-1 rounded bg-white hover:bg-ink-50 border border-ink-200 text-ink-700 font-medium">Commencer</button>
+              {% endif %}
+              {% if current_state in ['open','doing'] %}
+              <button onclick="setState(this,'pending_validation')" class="text-xs px-2.5 py-1 rounded bg-white hover:bg-greg-50 border border-ink-200 text-greg-700 font-medium">Demander validation</button>
+              {% endif %}
+              <button onclick="setState(this,'done')" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-suivi-600 text-white hover:bg-suivi-700 font-medium">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                Terminer
+              </button>
+              <button onclick="draftMail(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-greg-600 text-white hover:bg-greg-700 font-medium" title="Générer une relance mail avec Claude Haiku">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                Relance
+              </button>
+              <select
+                onchange="changeCategory(this)"
+                class="text-xs px-2 py-1 rounded bg-white border border-ink-200 text-ink-700 hover:bg-ink-50 cursor-pointer"
+                title="Reclasser si l'IA s'est trompée"
+              >
+                <option value="" disabled selected>Reclasser...</option>
+                <option value="urgent" {% if item.category=='urgent' %}disabled{% endif %}>Urgent</option>
+                <option value="action_jour" {% if item.category=='action_jour' %}disabled{% endif %}>Action du jour</option>
+                <option value="suivi" {% if item.category=='suivi' %}disabled{% endif %}>À suivre</option>
+                <option value="info" {% if item.category=='info' %}disabled{% endif %}>Info</option>
+              </select>
+              <button onclick="flagHallucination(this)" class="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded bg-white text-urgent-700 hover:bg-urgent-50 border border-urgent-200 font-medium" title="Flag hallucination IA">
+                IA trompée
+              </button>
             {% endif %}
             <details class="ml-auto">
               <summary class="text-xs text-ink-400 hover:text-ink-700 select-none flex items-center gap-1 font-medium">
@@ -294,11 +450,46 @@
               <div class="bg-ink-50 rounded-md p-2.5 text-xs border border-ink-100">
                 <div class="flex items-center gap-2 mb-1 flex-wrap">
                   <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-ink-200 text-ink-700 text-[10px] font-mono uppercase font-bold">{{ src.source_type }}</span>
-                  <span class="text-ink-400 font-mono text-[11px]">{{ src.source_file }}</span>
+                  {% set src_filename = (src.source_file or '').split('/')|last %}
+                  {% if src.source_type == 'image' %}
+                    <a href="/media/{{ src_filename }}" target="_blank" class="text-greg-700 font-mono text-[11px] hover:underline">{{ src_filename }}</a>
+                  {% elif src.source_type == 'audio' %}
+                    <a href="/media/{{ src_filename }}" target="_blank" class="text-greg-700 font-mono text-[11px] hover:underline">{{ src_filename }}</a>
+                  {% elif src.source_type == 'pdf' %}
+                    <a href="/media/{{ src_filename }}" target="_blank" class="text-greg-700 font-mono text-[11px] hover:underline">{{ src_filename }}</a>
+                  {% else %}
+                    <span class="text-ink-400 font-mono text-[11px]">{{ src.source_file }}</span>
+                  {% endif %}
                   {% if src.timestamp %}<span class="text-ink-300 text-[11px]">&middot; {{ src.timestamp }}</span>{% endif %}
                 </div>
-                {% if src.text %}
-                <div class="text-ink-600 italic leading-relaxed">{{ src.text[:300] }}{% if src.text|length > 300 %}&hellip;{% endif %}</div>
+
+                {% if src.source_type == 'image' %}
+                  <div class="mt-2 flex gap-3 items-start">
+                    <a href="/media/{{ src_filename }}" target="_blank" class="shrink-0 inline-block">
+                      <img src="/media/{{ src_filename }}" alt="{{ src_filename }}" class="w-20 h-20 object-cover rounded border border-ink-200 hover:ring-2 hover:ring-greg-500 transition" loading="lazy" onerror="this.style.display='none'" />
+                    </a>
+                    {% if src.text %}<div class="text-ink-600 italic leading-relaxed flex-1">{{ src.text[:250] }}{% if src.text|length > 250 %}&hellip;{% endif %}</div>{% endif %}
+                  </div>
+                {% elif src.source_type == 'audio' %}
+                  <div class="mt-2 space-y-1.5">
+                    <audio controls preload="none" class="w-full max-w-md h-8" style="height: 32px;">
+                      <source src="/media/{{ src_filename }}" />
+                      Votre navigateur ne supporte pas l'audio.
+                    </audio>
+                    {% if src.text %}<div class="text-ink-600 italic leading-relaxed">{{ src.text[:300] }}{% if src.text|length > 300 %}&hellip;{% endif %}</div>{% endif %}
+                  </div>
+                {% elif src.source_type == 'pdf' %}
+                  <div class="mt-2 space-y-1.5">
+                    <a href="/media/{{ src_filename }}" target="_blank" class="inline-flex items-center gap-1.5 text-xs text-greg-700 hover:text-greg-800 font-medium">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                      Ouvrir le PDF
+                    </a>
+                    {% if src.text %}<div class="text-ink-600 italic leading-relaxed">{{ src.text[:300] }}{% if src.text|length > 300 %}&hellip;{% endif %}</div>{% endif %}
+                  </div>
+                {% else %}
+                  {% if src.text %}
+                  <div class="text-ink-600 italic leading-relaxed">{{ src.text[:300] }}{% if src.text|length > 300 %}&hellip;{% endif %}</div>
+                  {% endif %}
                 {% endif %}
               </div>
               {% endfor %}
@@ -382,7 +573,7 @@
   <section class="mb-10">
     <div class="flex items-baseline gap-3 mb-4">
       <h3 class="text-sm font-bold text-ink-900 uppercase tracking-wider">Integrations MCP</h3>
-      <span class="text-xs text-ink-400">sources de donnees connectees</span>
+      <span class="text-xs text-ink-400">sources de données connectees</span>
     </div>
     <div class="flex flex-wrap gap-2">
       {% for c in connectors %}
@@ -392,7 +583,7 @@
         {% if c.status == 'connected' %}
           <span class="inline-block w-1.5 h-1.5 rounded-full bg-greg-600" title="connecte"></span>
         {% else %}
-          <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300" title="deconnecte"></span>
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300" title="déconnecté"></span>
         {% endif %}
       </div>
       {% endfor %}
@@ -403,8 +594,8 @@
 
 <div id="tab-taches" class="tab-pane">
   <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Taches par equipier</h2>
-    <p class="text-ink-500 text-sm mt-1">Vue par assignee pour que chacun voie son perimetre.</p>
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Tâches par équipier</h2>
+    <p class="text-ink-500 text-sm mt-1">Vue par assignee pour que chacun voie son périmètre.</p>
   </div>
 
   {% set all_items = [] %}
@@ -439,8 +630,8 @@
 
 <div id="tab-equipe" class="tab-pane">
   <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Equipe</h2>
-    <p class="text-ink-500 text-sm mt-1">Membres de Calanques &amp; Co et leur perimetre.</p>
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Équipe</h2>
+    <p class="text-ink-500 text-sm mt-1">Membres de Calanques &amp; Co et leur périmètre.</p>
   </div>
   <div class="greg-card rounded-xl overflow-hidden">
     <table class="w-full text-sm">
@@ -448,7 +639,7 @@
         <tr class="text-left text-xs font-semibold text-ink-500 uppercase tracking-wider">
           <th class="px-5 py-3">Nom</th>
           <th class="px-5 py-3">Role</th>
-          <th class="px-5 py-3">Perimetre</th>
+          <th class="px-5 py-3">Périmètre</th>
           <th class="px-5 py-3">Statut</th>
         </tr>
       </thead>
@@ -468,8 +659,8 @@
 
 <div id="tab-reglages" class="tab-pane">
   <div class="mb-8">
-    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Reglages</h2>
-    <p class="text-ink-500 text-sm mt-1">Parametres du compte et des integrations.</p>
+    <h2 class="text-3xl font-bold tracking-tight text-ink-900">Réglages</h2>
+    <p class="text-ink-500 text-sm mt-1">Paramètres du compte et des integrations.</p>
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
     <div class="greg-card rounded-xl p-5">
@@ -488,7 +679,7 @@
       <p class="text-xs text-ink-500">LangSmith actif si <code class="bg-ink-100 px-1 rounded">LANGSMITH_API_KEY</code> est defini.</p>
     </div>
     <div class="greg-card rounded-xl p-5">
-      <h3 class="text-sm font-bold text-ink-900 mb-2">Securite</h3>
+      <h3 class="text-sm font-bold text-ink-900 mb-2">Sécurité</h3>
       <p class="text-xs text-ink-500">Detection prompt injection + redaction secrets + XML strict.</p>
     </div>
   </div>
@@ -504,6 +695,102 @@
     <div>Claude Sonnet 5.5 &middot; Groq Whisper v3 &middot; MCP</div>
   </footer>
 </main>
+
+<aside class="right-aside">
+  <div class="space-y-3">
+    {% if forecast %}
+    <div class="mini-card">
+      <div class="mini-card-title">Journee en bref</div>
+      <div class="grid grid-cols-2 gap-2 mt-2">
+        <div>
+          <div class="text-lg font-bold text-ink-900 leading-none">{{ forecast.arrivees_today }}</div>
+          <div class="text-[10px] text-ink-500 mt-0.5">arrivees</div>
+        </div>
+        <div>
+          <div class="text-lg font-bold text-ink-900 leading-none">{{ forecast.menages_a_planifier }}</div>
+          <div class="text-[10px] text-ink-500 mt-0.5">menages</div>
+        </div>
+        <div>
+          <div class="text-lg font-bold {% if forecast.paiements_en_attente > 0 %}text-urgent-700{% else %}text-ink-900{% endif %} leading-none">{{ forecast.paiements_en_attente }}</div>
+          <div class="text-[10px] text-ink-500 mt-0.5">paiements</div>
+        </div>
+        <div>
+          {% if forecast.meteo_today %}
+          <div class="text-lg font-bold text-ink-900 leading-none">{{ forecast.meteo_today.temp_max }}&deg;</div>
+          <div class="text-[10px] text-ink-500 mt-0.5 capitalize">{{ forecast.meteo_today.condition }}</div>
+          {% else %}
+          <div class="text-lg font-bold text-ink-400 leading-none">&mdash;</div>
+          <div class="text-[10px] text-ink-500 mt-0.5">meteo</div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if top_assignees %}
+    <div class="mini-card">
+      <div class="mini-card-title">Charge equipe</div>
+      <div class="space-y-1.5 mt-2">
+        {% for name, count in top_assignees %}
+        <button
+          onclick="filterByAssignee('{{ name|e }}')"
+          class="w-full flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-greg-50 cursor-pointer"
+        >
+          <span class="text-ink-900 font-medium truncate">{{ name }}</span>
+          <span class="inline-flex items-center justify-center min-w-[1.25rem] h-4 px-1 rounded bg-greg-600 text-white font-bold text-[10px] shrink-0">{{ count }}</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if security_report and (security_report.injection_signals or security_report.secrets_redacted) %}
+    <div class="mini-card border-urgent-200 bg-urgent-50">
+      <div class="mini-card-title text-urgent-700">Sécurité</div>
+      <div class="text-xs text-ink-900 leading-relaxed">
+        <div><strong class="text-urgent-700">{{ security_report.injection_signals }}</strong> injection(s)</div>
+        {% if security_report.secrets_redacted %}<div><strong class="text-urgent-700">{{ security_report.secrets_redacted }}</strong> secret(s) redige(s)</div>{% endif %}
+        <div class="text-[10px] text-ink-500 mt-1">sur {{ security_report.total_observations_scanned }} obs</div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if connectors %}
+    <div class="mini-card">
+      <div class="mini-card-title">Integrations</div>
+      <div class="space-y-1 mt-2">
+        {% for c in connectors %}
+        <div class="flex items-center gap-2 text-xs">
+          <span class="inline-flex items-center justify-center w-3.5 h-3.5 text-ink-500">{{ c.icon|safe }}</span>
+          <span class="text-ink-800 flex-1 truncate">{{ c.name }}</span>
+          {% if c.status == 'connected' %}
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-greg-600"></span>
+          {% else %}
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300"></span>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="mini-card">
+      <div class="mini-card-title">Score urgence</div>
+      <div class="text-[10px] text-ink-600 leading-relaxed mt-1">
+        <div><strong class="text-urgent-700">90-100</strong> voyageur bloque, deadline &lt; 6h</div>
+        <div><strong class="text-urgent-500">70-89</strong> fuite, famille vulnerable</div>
+        <div><strong class="text-action-700">50-69</strong> facture, plainte, stock</div>
+        <div><strong class="text-suivi-700">30-49</strong> devis, congés, suivi</div>
+        <div><strong class="text-info-700">0-29</strong> info seule</div>
+      </div>
+    </div>
+
+    <div class="text-[10px] text-ink-400 text-center pt-2">
+      Claude Sonnet 5.5 &middot; Groq Whisper v3<br/>MCP &middot; LangSmith
+    </div>
+  </div>
+</aside>
+
 </div> {# fin app-shell #}
 
 <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
@@ -515,14 +802,14 @@
         <span class="greg-logo">G</span>
         <div>
           <h3 class="text-base font-bold text-ink-900">Draft de relance</h3>
-          <p class="text-xs text-ink-500">Revise avant envoi, rien n'est envoye automatiquement.</p>
+          <p class="text-xs text-ink-500">Révise avant envoi, rien n'est envoye automatiquement.</p>
         </div>
       </div>
       <button onclick="closeMailModal()" class="text-ink-400 hover:text-ink-700 text-2xl leading-none">&times;</button>
     </div>
     <div id="mail-loading" class="text-center py-10 text-sm text-ink-500">
       <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-greg-100 border-t-greg-600 mb-2"></div>
-      <div>Generation en cours...</div>
+      <div>Génération en cours...</div>
     </div>
     <div id="mail-content" class="hidden space-y-4">
       <div><label class="text-xs font-semibold text-ink-700 uppercase tracking-wider">Destinataire</label>
@@ -586,9 +873,72 @@ async function reopenItem(btn) {
   } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
 }
 
+async function setState(btn, newState) {
+  const article = btn.closest('article');
+  const script = article.querySelector('script.item-data');
+  const data = JSON.parse(script.textContent);
+  const hash = article.dataset.itemHash;
+  if (!hash) { showToast('Mode statique : actions via le serveur.', 'warn'); return; }
+  try {
+    const r = await fetch(`/api/items/${hash}/transition`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state: newState, title: data.title, category: data.category }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const labels = { doing: 'En cours', pending_validation: 'En attente validation', done: 'Fait', open: 'En attente' };
+    showToast(`Etat : ${labels[newState]}`, 'info');
+    setTimeout(() => location.reload(), 400);
+  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
+}
+
+async function changeCategory(sel) {
+  const article = sel.closest('article');
+  const script = article.querySelector('script.item-data');
+  const data = JSON.parse(script.textContent);
+  const hash = article.dataset.itemHash;
+  const newCategory = sel.value;
+  if (!hash || !newCategory) return;
+  try {
+    const r = await fetch(`/api/items/${hash}/recategorize`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: data.title, from: data.category, to: newCategory }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    showToast(`Reclassé en "${newCategory}". Rechargement...`, 'info');
+    setTimeout(() => location.reload(), 600);
+  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); sel.value = ''; }
+}
+
+async function flagHallucination(btn) {
+  const article = btn.closest('article');
+  const script = article.querySelector('script.item-data');
+  const data = JSON.parse(script.textContent);
+  const hash = article.dataset.itemHash;
+  const note = prompt('Pourquoi cet item est une hallucination / mauvaise interpretation IA ? (optionnel)');
+  if (note === null) return;
+  try {
+    const r = await fetch(`/api/items/${hash}/flag-ai`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: data.title, category: data.category, feedback_type: 'hallucination', note }),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    btn.outerHTML = '<span class="text-xs text-urgent-700 font-medium">Flag IA enregistre</span>';
+    showToast('Feedback enregistre dans action_log', 'warn');
+  } catch (e) { showToast(`Erreur : ${e.message}`, 'error'); }
+}
+
+function showScoreHelp() {
+  const modal = document.getElementById('score-help-modal');
+  if (modal) modal.classList.remove('hidden');
+}
+function closeScoreHelp() {
+  const modal = document.getElementById('score-help-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
 async function draftMail(btn) {
   const { data, hash } = getItemData(btn);
-  if (!hash) { showToast('Mode statique : brancher le serveur pour la generation.', 'warn'); return; }
+  if (!hash) { showToast('Mode statique : brancher le serveur pour la génération.', 'warn'); return; }
   currentItemHash = hash;
   document.getElementById('mail-modal').classList.remove('hidden');
   document.getElementById('mail-modal').classList.add('flex');
@@ -608,7 +958,7 @@ async function draftMail(btn) {
     document.getElementById('mail-loading').classList.add('hidden');
     document.getElementById('mail-content').classList.remove('hidden');
   } catch (e) {
-    showToast(`Erreur generation : ${e.message}`, 'error');
+    showToast(`Erreur génération : ${e.message}`, 'error');
     closeMailModal();
   }
 }
@@ -630,18 +980,83 @@ function openInMailClient() {
     }).catch(() => {});
   }
   window.location.href = `mailto:${to}?subject=${subject}&body=${body}`;
-  showToast('Draft ouvert dans ton client mail. Revise avant envoi.', 'info');
+  showToast('Draft ouvert dans ton client mail. Révise avant envoi.', 'info');
   closeMailModal();
 }
 
 function switchTab(event, tabName) {
   if (event) event.preventDefault();
-  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
-  document.querySelectorAll('.nav-item[data-tab]').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('actif'));
+  document.querySelectorAll('.nav-item[data-tab]').forEach(el => el.classList.remove('actif'));
   const pane = document.getElementById('tab-' + tabName);
-  if (pane) pane.classList.add('active');
-  document.querySelectorAll(`.nav-item[data-tab="${tabName}"]`).forEach(el => el.classList.add('active'));
+  if (pane) pane.classList.add('actif');
+  document.querySelectorAll(`.nav-item[data-tab="${tabName}"]`).forEach(el => el.classList.add('actif'));
   if (history.replaceState) history.replaceState(null, '', '#' + tabName);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function filterByAssignee(name) {
+  switchTab(null, 'taches');
+  const cards = document.querySelectorAll('#tab-taches .greg-card');
+  let shown = 0;
+  cards.forEach(card => {
+    const title = card.querySelector('h3')?.textContent || '';
+    const match = title.toLowerCase().includes(name.toLowerCase());
+    card.style.display = match ? '' : 'none';
+    if (match) shown++;
+  });
+  showToast(`${shown} groupe(s) de taches pour ${name}`, 'info');
+  // Ajouter un bouton reset en haut si pas déjà present
+  let banner = document.getElementById('taches-filter-banner');
+  if (!banner) {
+    banner = document.createElement('div');
+    banner.id = 'taches-filter-banner';
+    banner.className = 'bg-greg-50 border border-greg-200 rounded-lg p-3 mb-4 flex items-center justify-between';
+    document.querySelector('#tab-taches .mb-8').after(banner);
+  }
+  banner.innerHTML = `<span class="text-sm text-greg-700">Filtre actif : <strong>${name}</strong></span>
+    <button onclick="clearAssigneeFilter()" class="text-xs px-2.5 py-1 rounded bg-white border border-greg-200 text-greg-700 hover:bg-greg-100 font-medium">Voir tous les équipiers</button>`;
+}
+
+function clearAssigneeFilter() {
+  document.querySelectorAll('#tab-taches .greg-card').forEach(c => c.style.display = '');
+  const b = document.getElementById('taches-filter-banner');
+  if (b) b.remove();
+}
+
+function applyFilter(mode, btn) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const sections = document.querySelectorAll('.section-block');
+  sections.forEach(sec => {
+    let anyVisible = false;
+    sec.querySelectorAll('article').forEach(art => {
+      const isDone = art.classList.contains('item-done');
+      let show = true;
+      if (mode === 'pending') show = !isDone;
+      if (mode === 'done') show = isDone;
+      art.style.display = show ? '' : 'none';
+      if (show) anyVisible = true;
+    });
+    sec.style.display = anyVisible ? '' : 'none';
+  });
+}
+
+function toggleSort(btn) {
+  const dir = btn.dataset.dir === 'desc' ? 'asc' : 'desc';
+  btn.dataset.dir = dir;
+  document.getElementById('sort-label').textContent = dir === 'desc' ? "Plus urgent d'abord" : "Moins urgent d'abord";
+  document.querySelectorAll('.section-block').forEach(sec => {
+    const container = sec.querySelector('.space-y-2');
+    if (!container) return;
+    const items = Array.from(container.querySelectorAll('article'));
+    items.sort((a, b) => {
+      const sa = parseInt(a.querySelector('[title*="Score d\\'urgence"]')?.textContent || '0', 10);
+      const sb = parseInt(b.querySelector('[title*="Score d\\'urgence"]')?.textContent || '0', 10);
+      return dir === 'desc' ? sb - sa : sa - sb;
+    });
+    items.forEach(it => container.appendChild(it));
+  });
 }
 
 (function initTabFromHash() {
