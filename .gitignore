@@ -14,3 +14,5 @@ test_data/vrai_export/
 GUIDE_JOUR_J.md
 PLAN.md
 .github/workflows/
+web/node_modules/
+web_dist/

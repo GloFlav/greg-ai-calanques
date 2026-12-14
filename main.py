@@ -136,6 +136,9 @@ def main():
     save_observations_json(observations, args.observations_out)
 
     # Etape 4 : analyse IA ou mock
+    # Chaine de fallback : Anthropic SDK + Sonnet 5.5 (primaire)
+    #                  -> LangChain + Haiku 5.5 (fallback moins cher / plus rapide)
+    #                  -> mock dynamique a base de regles (ultime)
     from src.mock_analysis import build_mock_items
 
     if use_mock:
@@ -143,13 +146,19 @@ def main():
         analysis_result = build_mock_items(observations, pivot=since_dt)
     else:
         from src.analysis import analyze
-        logger.info("Analyse IA via Claude Sonnet 5.5...")
+        from src.analysis_langchain import analyze_fallback
+        logger.info("Analyse IA via Claude Sonnet 5.5 (Anthropic SDK direct)...")
         try:
             analysis_result = analyze(observations, cost_tracker=cost_tracker)
         except Exception as e:
-            logger.error(f"Erreur appel IA, fallback sur mock dynamique : {e}")
-            analysis_result = build_mock_items(observations, pivot=since_dt)
-            analysis_result["briefing"] = f"[FALLBACK MOCK suite erreur IA] {analysis_result['briefing']}"
+            logger.warning(f"Erreur Sonnet, tentative fallback LangChain Haiku : {e}")
+            analysis_result = analyze_fallback(observations, cost_tracker=cost_tracker)
+            if analysis_result is None:
+                logger.error("Fallback LangChain indisponible, bascule sur mock dynamique")
+                analysis_result = build_mock_items(observations, pivot=since_dt)
+                analysis_result["briefing"] = (
+                    f"[FALLBACK MOCK suite 2 echecs IA] {analysis_result['briefing']}"
+                )
 
     Path(args.analysis_out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.analysis_out).write_text(

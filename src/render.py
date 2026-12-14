@@ -1,11 +1,30 @@
 """Rendu HTML du dashboard via Jinja2."""
 
+import base64
 from pathlib import Path
 from datetime import datetime
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .forecast import compute_forecast, compute_perspective
 from .mcp_connectors import connector_summary
+
+
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+_FAVICON_CACHE: dict[str, str] = {}
+
+
+def _data_uri(filename: str, mime: str) -> str:
+    """Encode un fichier static en data URI. Resultat cache en memoire."""
+    if filename in _FAVICON_CACHE:
+        return _FAVICON_CACHE[filename]
+    path = _STATIC_DIR / filename
+    if not path.exists():
+        _FAVICON_CACHE[filename] = ""
+        return ""
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    uri = f"data:{mime};base64,{data}"
+    _FAVICON_CACHE[filename] = uri
+    return uri
 
 
 CATEGORY_META = {
@@ -72,6 +91,9 @@ def render_dashboard(
         perspective=perspective,
         connectors=connectors,
         security_report=security_report,
+        favicon_ico=_data_uri("favicon.ico", "image/x-icon"),
+        favicon_32=_data_uri("favicon-32x32.png", "image/png"),
+        apple_icon=_data_uri("greg-icon.png", "image/png"),
     )
 
     output_path = Path(output_path)

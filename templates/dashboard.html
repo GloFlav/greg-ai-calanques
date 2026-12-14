@@ -2,8 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<title>Greg AI — Dashboard matinal</title>
+<title>Greg AI — Point du matin | Calanques &amp; Co</title>
+<meta name="description" content="Dashboard matinal conciergerie. Ce qu'il faut faire aujourd'hui, du plus urgent au moins urgent, avec la source de chaque info.">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1E6FB8">
+<meta property="og:title" content="Greg AI — Point du matin">
+<meta property="og:description" content="Le manager IA des equipes terrain">
+<meta property="og:type" content="website">
+{% if favicon_32 %}<link rel="icon" type="image/png" sizes="32x32" href="{{ favicon_32 }}">{% endif %}
+{% if favicon_ico %}<link rel="shortcut icon" href="{{ favicon_ico }}">{% endif %}
+{% if apple_icon %}<link rel="apple-touch-icon" href="{{ apple_icon }}">{% endif %}
 <script src="https://cdn.tailwindcss.com"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -84,7 +92,9 @@
   {% if briefing %}
   <div class="bg-ink-50 border border-ink-200 rounded-xl p-5 mb-6">
     <div class="flex items-start gap-3">
-      <div class="shrink-0 text-xl leading-none mt-0.5">&#9728;</div>
+      <div class="shrink-0 text-greg-600 mt-0.5">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+      </div>
       <div>
         <div class="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-1">Synthese</div>
         <p class="text-sm text-ink-900 leading-relaxed">{{ briefing }}</p>
@@ -96,7 +106,9 @@
   {% if security_report and (security_report.injection_signals or security_report.secrets_redacted) %}
   <div class="bg-urgent-50 border border-urgent-100 rounded-xl p-5 mb-6">
     <div class="flex items-start gap-3">
-      <div class="shrink-0 text-xl leading-none mt-0.5 text-urgent-700">&#9888;</div>
+      <div class="shrink-0 text-urgent-700 mt-0.5">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      </div>
       <div class="flex-1">
         <div class="text-xs font-semibold text-urgent-700 uppercase tracking-wider mb-1">Rapport securite</div>
         <p class="text-sm text-ink-900 leading-relaxed">
@@ -311,12 +323,12 @@
     <div class="flex flex-wrap gap-2">
       {% for c in connectors %}
       <div class="inline-flex items-center gap-2 bg-white border border-ink-200 rounded-full px-3 py-1.5">
-        <span class="text-base leading-none">{{ c.icon|safe }}</span>
+        <span class="inline-flex items-center justify-center w-4 h-4 text-ink-600">{{ c.icon|safe }}</span>
         <span class="text-xs font-medium text-ink-800">{{ c.name }}</span>
         {% if c.status == 'connected' %}
-          <span class="inline-block w-1.5 h-1.5 rounded-full bg-greg-600"></span>
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-greg-600" title="connecte"></span>
         {% else %}
-          <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300"></span>
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-ink-300" title="deconnecte"></span>
         {% endif %}
       </div>
       {% endfor %}

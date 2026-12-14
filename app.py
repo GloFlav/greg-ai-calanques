@@ -46,7 +46,17 @@ app = FastAPI(title="Greg AI", version="0.1.0")
 PROJECT_ROOT = Path(__file__).resolve().parent
 INPUT_DIR = Path(os.getenv("GREG_INPUT_DIR", PROJECT_ROOT / "test_data" / "sample"))
 OUTPUT_DIR = PROJECT_ROOT / "output"
+STATIC_DIR = PROJECT_ROOT / "static"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
+
+# Favicon + assets brand Greg AI
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+# React Vite app (build dans web_dist/). Servi sur /app/ apres `cd web && npm run build`.
+WEB_DIST = PROJECT_ROOT / "web_dist"
+if WEB_DIST.exists():
+    app.mount("/app", StaticFiles(directory=str(WEB_DIST), html=True), name="react_app")
 
 init_db()
 
