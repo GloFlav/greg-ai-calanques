@@ -14,7 +14,7 @@ MAX_TITLE_LEN = 200
 MAX_DESCRIPTION_LEN = 1500
 
 
-_CODE_NEAR = re.compile(r"(\b(?:code|digicode|mot de passe)\b[^.;\n]{0,40}?)\b(?=[A-Z0-9]*\d)[A-Z0-9]{4,8}\b", re.I)
+_CODE_NEAR = re.compile(r"(\b(?:code|digicode|mot de passe)\b[^.;,\n]{0,40}?)\b(?!\d{1,2}h\d{0,2}\b)(?=[A-Z0-9]*\d)[A-Z0-9]{4,8}\b", re.I)
 
 
 def mask_access_codes(text: str) -> str:

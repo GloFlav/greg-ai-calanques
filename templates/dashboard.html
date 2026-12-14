@@ -49,12 +49,13 @@
   .alert-chip:hover { border-color:#D1352F; }
   .alert-line { display:block; width:100%; text-align:left; font-size:12px; color:#7F1D1D; background:#FEF2F2; border:1px solid #FDE2E0; border-radius:8px; padding:7px 12px; margin-bottom:6px; }
   .alert-line:hover { border-color:#D1352F; }
-  .flash { animation: flash 2.4s ease-out; position:relative; z-index:1; }
+  .flash { animation: flash 2s cubic-bezier(.2,.7,.2,1); position:relative; z-index:1; border-radius:8px; }
   @keyframes flash {
-    0%, 35% { background:#FFF3BF; box-shadow:0 0 0 2px #1E6FB8; }
-    100% { background:transparent; box-shadow:0 0 0 2px transparent; }
+    0% { background:rgba(30,111,184,.14); box-shadow:0 0 0 4px rgba(30,111,184,.20), 0 6px 20px rgba(30,111,184,.12); }
+    30% { background:rgba(30,111,184,.09); box-shadow:0 0 0 2px rgba(30,111,184,.16), 0 4px 14px rgba(30,111,184,.08); }
+    100% { background:rgba(30,111,184,0); box-shadow:0 0 0 0 rgba(30,111,184,0), 0 0 0 rgba(30,111,184,0); }
   }
-  @media (prefers-reduced-motion: reduce) { .flash { animation:none; outline:2px solid #1E6FB8; } }
+  @media (prefers-reduced-motion: reduce) { .flash { animation:none; background:rgba(30,111,184,.09); } }
   .checks { list-style:none; margin:0; padding:0; font-size:13px; color:#1F2733; }
   .checks li { padding:3px 0; line-height:1.45; }
   .checks input:checked ~ .step-text { color:#5B6573; text-decoration:line-through; }
