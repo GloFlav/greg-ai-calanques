@@ -82,15 +82,17 @@ def render_dashboard(
     connectors = connector_summary()
 
     security_report = analysis_result.get("security_report") or {}
+    cross_check = analysis_result.get("cross_check_report") or {}
     html = template.render(
         briefing=analysis_result.get("briefing", ""),
         sections=sections,
         total_items=len(items),
-        generated_at=datetime.now().strftime("%d/%m/%Y a %Hh%M"),
+        generated_at=datetime.now().strftime("%d/%m/%Y à %Hh%M"),
         forecast=forecast,
         perspective=perspective,
         connectors=connectors,
         security_report=security_report,
+        cross_check=cross_check,
         favicon_ico=_data_uri("favicon.ico", "image/x-icon"),
         favicon_32=_data_uri("favicon-32x32.png", "image/png"),
         apple_icon=_data_uri("greg-icon.png", "image/png"),

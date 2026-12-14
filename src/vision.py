@@ -40,10 +40,16 @@ def describe_image(img_path: str | Path, context: str = "") -> str:
         return f"[IMAGE READ ERROR: {e}]"
 
     prompt = (
-        "Tu analyses une image partagee dans un groupe WhatsApp d'une conciergerie de 14 logements a Marseille. "
-        "Decris en 2-4 phrases factuelles : ce qu'on voit, s'il y a un probleme visible (degat, saletee, equipement casse, etc.), "
-        "et toute information utile pour une responsable qui pilote les operations. "
-        "Reste factuel. Pas de speculation."
+        "Tu analyses une image partagee dans un groupe WhatsApp ou par mail chez une conciergerie "
+        "de 14 logements a Marseille. Deux cas :\n"
+        "1) Photo d'etat (menage, degat, equipement) : decris en 3-5 phrases factuelles le logement, "
+        "le probleme visible (fuite, salete, equipement casse), et toute info utile a la responsable.\n"
+        "2) Document (devis, facture, constat, quittance, planning, etc.) : EXTRAIS EXHAUSTIVEMENT "
+        "tous les montants (HT/TTC), dates (emission, validite, echeance, intervention), references "
+        "(numeros, codes), parties (emetteur/client/benef), lignes de prestation. "
+        "Garde la hierarchie et l'etiquette exacte des champs. Pas de speculation, uniquement ce qui "
+        "est visible.\n\n"
+        "Reponds en francais avec accents. Pas de markdown decoratif inutile."
     )
     if context:
         prompt += f"\n\nContexte additionnel : {context}"
@@ -52,7 +58,7 @@ def describe_image(img_path: str | Path, context: str = "") -> str:
     try:
         r = client.messages.create(
             model="claude-sonnet-5-5",
-            max_tokens=400,
+            max_tokens=1500,
             messages=[{
                 "role": "user",
                 "content": [
