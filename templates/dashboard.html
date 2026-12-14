@@ -293,7 +293,7 @@
     <button onclick="{% if code_hash %}focusHash('{{ code_hash }}'){% endif %}" class="alert-chip" title="{% for c in exposed_codes %}Code {{ c.what }} écrit par {{ c.who.split(' ')[0] }} le {{ c.when }}{% if c.in_group %} dans le groupe{% endif %}. {% endfor %}À changer.">{{ exposed_codes|length }} code{% if exposed_codes|length > 1 %}s{% endif %} d'accès écrit{% if exposed_codes|length > 1 %}s{% endif %} en clair</button>
     {% endif %}
     {% if security_report and security_report.injection_signals %}
-    <button onclick="focusHash('{{ suspect_hash }}')" class="alert-chip" title="Un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie.">Message suspect &middot; instruction non suivie</button>
+    <button onclick="focusHash('{{ suspect_hash }}')" class="alert-chip" title="Un numéro inconnu demande à l'IA les codes des boîtes à clés. L'instruction n'a pas été suivie. Cliquez pour voir les actions.">Numéro inconnu &middot; {{ suspect_steps }} action{% if suspect_steps > 1 %}s{% endif %} à faire</button>
     {% endif %}
   </div>
 
@@ -373,7 +373,7 @@
             {% if item.detected_by and 'code_cross_check' in item.detected_by %}<span class="font-medium text-ink-700">Confirmé par contrôle du planning</span>{% endif %}
             {% for r in item.pending %}<span><span class="font-medium text-action-700">Sans réponse :</span> {{ r.to }}, demandé par {{ r.by.split(' ')[0] }} le {{ r.since[8:10] }}/{{ r.since[5:7] }} à {{ r.since[11:16] }}{% if r.count > 1 %} ({{ r.count }} demandes){% endif %}</span>{% endfor %}
             <span class="relance-count">{% if item.relances_count %}<span class="font-medium text-ink-700">Relances préparées :</span> {{ item.relances_count }} (dernière {{ item.relance_last }}){% endif %}</span>
-            {% if item.reclassified %}<span class="font-medium text-greg-700">Priorité corrigée à la main</span>{% endif %}
+            {% if item.rule_category and item.category == item.rule_category %}<span class="font-medium text-greg-700">Priorité relevée par règle de sécurité</span>{% elif item.reclassified %}<span class="font-medium text-greg-700">Priorité corrigée à la main</span>{% endif %}
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             {% if current_state == 'done' %}
@@ -396,10 +396,11 @@
               </details>
             {% endif %}
           </div>
+          {% if item.security_note %}<div class="mt-2 text-xs text-urgent-700 bg-urgent-50 border border-urgent-100 rounded px-3 py-2">{{ item.security_note }} Constat établi par contrôle des messages.</div>{% endif %}
           {% if exposed_codes and item.item_hash == code_hash %}
           <div class="mt-2 text-xs text-urgent-700 bg-urgent-50 border border-urgent-100 rounded px-3 py-2">
             <div class="font-bold mb-0.5">Codes écrits en clair, relevés par contrôle des messages</div>
-            {% for c in exposed_codes %}<div>Code {{ c.what }} &middot; {{ c.who }} &middot; {{ c.when }}{% if c.in_group %} &middot; dans le groupe, que le numéro inconnu a rejoint{% endif %}</div>{% endfor %}
+            {% for c in exposed_codes %}<div>Code {{ c.what }} &middot; {{ c.who }} &middot; {{ c.when }}{% if c.in_group %} &middot; dans le groupe{% endif %}</div>{% endfor %}
           </div>
           {% endif %}
           {% if embed_sources %}<div class="hidden">{% include "_sources.html" %}</div>{% endif %}

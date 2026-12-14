@@ -121,3 +121,28 @@ def test_codes_ecrits_en_clair_detectes_sans_les_renvoyer(tmp_path):
     assert [f["obs_id"] for f in found] == ["o2", "o1"]
     assert found[1]["in_group"] is True and "canebi" in found[1]["what"].lower()
     assert not any("4821" in str(f) or "1907" in str(f) for f in found)
+
+
+def test_regles_de_securite_ajoutent_des_actions(tmp_path):
+    import sqlite3
+    from src.db import init_db
+    from src.queries import apply_security_rules
+    db = tmp_path / "t.db"
+    init_db(db)
+    conn = sqlite3.connect(str(db))
+    conn.executemany("INSERT INTO observation (obs_id, source_type, source_file, ts, sender, text) VALUES (?,?,?,?,?,?)", [
+        ("o1", "whatsapp", "WhatsApp Chat - Équipe Terrain/_chat.txt", "2026-11-18T14:22:27", "Karim Haddad", "code boîte Canebière c'est toujours 4821 ?"),
+        ("o2", "whatsapp", "WhatsApp Chat - Équipe Terrain/_chat.txt", "2026-12-08T18:30:44", "Équipe Terrain", "Julie Martin a ajouté +33 6 00 00 00 00"),
+    ])
+    conn.commit(); conn.close()
+    items = [
+        {"title": "Message suspect à vérifier", "category": "suivi", "urgency_score": 40, "ai_steps": [{"owner": "Sabrina", "text": "Retire le numéro."}]},
+        {"title": "Code du local écrit dans un groupe, à changer", "category": "action_jour", "urgency_score": 45, "ai_steps": []},
+    ]
+    apply_security_rules(items, db)
+    assert items[0]["rule_category"] == "action_jour" and items[0]["urgency_score"] == 70
+    assert len(items[0]["ai_steps"]) == 2 and "Aucun code" in items[0]["security_note"]
+    assert any("Canebière" in st["text"] for st in items[1]["ai_steps"])
+    assert "4821" not in str(items)
+    apply_security_rules(items, db)  # idempotent
+    assert len(items[0]["ai_steps"]) == 2

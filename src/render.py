@@ -254,10 +254,11 @@ def render_dashboard(
         codes = []
     for c in codes:
         c["when"] = _format_short(c["ts"])
-    code_hash = next((i.get("item_hash", "") for i in items if "code" in i.get("title", "").lower()), "")
+    code_hash = next((i.get("item_hash", "") for i in items if "code" in i.get("title", "").lower() and "inconnu" not in i.get("title", "").lower()), "")
 
     context = dict(
         exposed_codes=codes,
+        suspect_steps=next((len([st for st in i.get("steps", []) if not st.get("done")]) for i in items if "inconnu" in i.get("title", "").lower() or "suspect" in i.get("title", "").lower()), 0),
         code_hash=code_hash,
         embed_sources=embed_sources,
         briefing=analysis_result.get("briefing", ""),
@@ -269,7 +270,7 @@ def render_dashboard(
         history=history,
         run=analysis_result.get("run") or {},
         conflict_hash=next((i.get("item_hash", "") for i in items if "code_cross_check" in (i.get("detected_by") or "")), ""),
-        suspect_hash=next((i.get("item_hash", "") for i in items if "suspect" in i.get("title", "").lower()), ""),
+        suspect_hash=next((i.get("item_hash", "") for i in items if "suspect" in i.get("title", "").lower() or "inconnu" in i.get("title", "").lower()), ""),
         people=sorted({st.get("owner", "").strip() for i in items for st in i.get("steps", []) if st.get("owner", "").strip()}
                       | {p.strip().split(" ")[0] for i in items for p in (i.get("assignee") or "").split("/") if p.strip()}),
         in_window_count=sum(1 for i in items if i.get("in_window")),

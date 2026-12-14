@@ -357,3 +357,54 @@ def exposed_codes(db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
             continue
         out[key] = {"what": what, "who": r["sender"], "ts": r["ts"], "obs_id": r["obs_id"], "in_group": group}
     return sorted(out.values(), key=lambda e: e["ts"], reverse=True)
+
+
+def apply_security_rules(items: list[dict], db_path: Path = DEFAULT_DB_PATH) -> list[dict]:
+    """Actions de securite deduites par regle (sans IA), ajoutees aux taches existantes.
+
+    - Message suspect d'un numero inconnu : a traiter aujourd'hui, avec ce que les messages permettent d'affirmer
+      (date d'arrivee dans le groupe, codes ecrits ou non depuis).
+    - Codes ecrits en clair : une sous-tache "changer le code" par code releve, s'il n'est pas deja couvert.
+    """
+    codes = exposed_codes(db_path)
+    suspect = next((i for i in items if "suspect" in (i.get("title") or "").lower()), None)
+    if suspect is not None and not suspect.get("security_rules_applied"):
+        init_db(db_path)
+        conn = sqlite3.connect(str(db_path))
+        try:
+            row = conn.execute(
+                "SELECT ts FROM observation WHERE source_type = 'whatsapp' AND text LIKE '%a ajouté +%' ORDER BY ts DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+        joined = row[0] if row else ""
+        since_join = [c for c in codes if joined and c["ts"] >= joined]
+        steps = [dict(st) for st in suspect.get("ai_steps") or []]
+        steps.append({"owner": "Sabrina", "rule": True,
+                      "text": "Demande à l'équipe si quelqu'un lui a répondu en privé ; si oui, change les codes donnés."})
+        suspect["ai_steps"] = steps
+        suspect["security_rules_applied"] = True
+        suspect["title"] = "Numéro inconnu dans le groupe : le retirer aujourd'hui"
+        if suspect.get("category") in {"suivi", "info"}:
+            suspect["rule_category"] = "action_jour"
+        suspect["urgency_score"] = max(int(suspect.get("urgency_score") or 0), 70)
+        if joined:
+            day = f"{joined[8:10]}/{joined[5:7]} à {joined[11:16].replace(':', 'h')}"
+            suspect["security_note"] = (
+                f"Ajouté au groupe le {day}. "
+                + (f"{len(since_join)} code(s) écrit(s) dans le groupe depuis : à changer." if since_join
+                   else "Aucun code n'a été écrit dans le groupe depuis son arrivée.")
+            )
+    code_task = next((i for i in items if "code" in (i.get("title") or "").lower() and i is not suspect), None)
+    if code_task is not None and not code_task.get("security_rules_applied"):
+        steps = [dict(st) for st in code_task.get("ai_steps") or []]
+        covered = " ".join(st.get("text", "") for st in steps).lower() + " " + (code_task.get("title") or "").lower()
+        for c in codes:
+            if c["what"].lower() in covered:
+                continue
+            day = f"{c['ts'][8:10]}/{c['ts'][5:7]}"
+            steps.append({"owner": "Sabrina", "rule": True,
+                          "text": f"Change aussi le code {c['what']}, écrit en clair dans le groupe le {day} par {c['who'].split(' ')[0]}."})
+        code_task["ai_steps"] = steps
+        code_task["security_rules_applied"] = True
+    return items

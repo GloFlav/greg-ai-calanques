@@ -16,13 +16,14 @@ python main.py chemin/vers/export-calanques-co.zip --since 2026-12-08 --as-of 20
 python app.py                            # http://localhost:8765
 ```
 
-`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (59 tests).
+`output/dashboard.html` s'ouvre aussi seul, en lecture. `--full` force une analyse complète, `--skip-ai` produit une version par mots-clés signalée comme telle. Tests : `pytest` (60 tests).
 
 ## Ce que fait la page
 
 - **Point du matin** : quatre lignes à mot-clé, alertes cliquables, puis une ligne par tâche classée par priorité, avec responsable, échéance et compteur de sous-tâches.
 - **Au clic sur une tâche** : sous-tâches à cocher, chacune avec son responsable ; bouton « D'où ça vient » qui ouvre les sources, chacune sous sa forme (bulle de message, mail avec objet et pièce jointe, lignes du planning concernées, photo, PDF, vocal écoutable) avec auteur et horodatage.
 - **Filtres** : priorité, responsable, recherche et période (tout, 48 dernières heures, intervalle de dates), sur la liste comme sur le Kanban. Planning du jour, échéances et « À relancer » dans la colonne de droite.
+- **Sécurité** : le numéro inconnu qui demande les codes devient une action du jour avec ses étapes (le retirer, demander qui l'a ajouté, vérifier que personne ne lui a répondu) ; les codes écrits en clair sont listés comme « à changer ».
 - **Clic qui redirige** : la tâche ou les lignes visées passent en surbrillance.
 - **Suivi** : tableau Kanban par état (à traiter, en cours, fini en revue, close), par glisser-déposer ou flèches. Ce que l'équipe a déclaré fait dans les discussions arrive dans « Fini, en revue » ; Sabrina valide pour clore.
 - **Équipe** : au clic sur une personne, sa fiche s'ouvre sur place (tâches et sous-tâches, demandes restées sans réponse, ce qu'elle a déclaré fait, absences annoncées).
@@ -34,7 +35,7 @@ python app.py                            # http://localhost:8765
 ## Back et front
 
 - **Back** : FastAPI. `GET /api/dashboard` renvoie toutes les données de la page en JSON ; les actions passent par `POST /api/items/{id}/…` (état, sous-tâche, priorité, relance, signalement) ; `GET /api/items/{id}/sources` charge les sources d'une tâche à la demande.
-- **Front** : aujourd'hui une page rendue par le serveur (`templates/`), avec son script `static/app.js` et sa feuille de style compilée `static/app.css` (Tailwind, `tailwind.config.js`). Le dossier `web/` contient une ébauche React + Vite ; la porter sur `/api/dashboard` est l'étape suivante.
+- **Front** : aujourd'hui une page rendue par le serveur (`templates/`), avec son script `static/app.js` et sa feuille de style compilée `static/app.css` (Tailwind, `tailwind.config.js`). Le dossier `web/` contient une ébauche React + Vite ; la porter sur `/api/dashboard` est l'étape suivante. Après une modification du gabarit : `npx tailwindcss@3.4.17 -i static/input.css -o static/app.css --minify`.
 - **Mesuré** : page de 52 Ko transférés (compressée), affichée en 0,13 s ; réponse du serveur en 10 ms quand rien n'a changé (cache), dépliage d'une tâche en 2 images, sources ouvertes en 50 ms.
 
 ## Choix

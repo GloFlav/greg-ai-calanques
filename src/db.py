@@ -427,6 +427,12 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
     """
     for item in items:
         item.setdefault("ai_category", item["category"])
+    try:
+        from .queries import apply_security_rules
+        apply_security_rules(items, db_path)
+    except Exception:
+        pass  # les regles de securite completent l'analyse, elles ne doivent jamais empecher l'affichage
+    for item in items:
         # task_id : identifiant stable attribue a la creation, conserve d'une analyse a l'autre.
         item["item_hash"] = item.get("task_id") or item_hash(item["title"], item["ai_category"])
     hashes = [i["item_hash"] for i in items]
@@ -437,13 +443,14 @@ def enrich_items_with_status(items: list[dict], db_path: Path = DEFAULT_DB_PATH)
         st = status_map.get(item["item_hash"])
         item["state"] = st["state"] if st else "open"
         item["done_at"] = st["done_at"] if st else None
-        item["category"] = overrides.get(item["item_hash"], item["ai_category"])
+        # Ordre de priorite : correction humaine, puis regle de securite, puis proposition de l'IA.
+        item["category"] = overrides.get(item["item_hash"], item.get("rule_category") or item["ai_category"])
         item["reclassified"] = item["category"] != item["ai_category"]
     with _connect(db_path) as conn:
         done_rows = conn.execute("SELECT item_hash, step_index FROM step_done").fetchall()
     done_set = {(r[0], r[1]) for r in done_rows}
     for item in items:
-        # Sous-taches structurees par l'IA si presentes, sinon decoupage du texte libre.
+        # Sous-taches structurees par l'IA (completees par les regles de securite), sinon decoupage du texte libre.
         steps = [dict(st) for st in item.get("ai_steps") or []] or split_steps(item.get("action_needed", ""))
         for idx, step in enumerate(steps):
             step["done"] = (item["item_hash"], idx) in done_set
